@@ -4,7 +4,7 @@
 #include <Adafruit_NeoPixel.h>
 
 #define LED_PIN    6      // Data pin connected to the NeoPixel
-#define LED_COUNT  12      // Only one pixel
+#define LED_COUNT  12      // Number of pixels in the ring
 
 //#include <avr/pgmspace.h>
 //https://github.com/kosme/fix_fft
@@ -33,7 +33,7 @@
 Adafruit_NeoPixel pixel(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
 uint8_t red, green, blue;
 
-uint16_t delayval = 50; // delay for half a second
+uint16_t delayval = 50; // animation step delay in ms
 
 void light_leds(uint8_t key) {
     
@@ -45,7 +45,7 @@ void light_leds(uint8_t key) {
             green = (uint8_t)(255 + t * (0   - 255));
             blue  = (uint8_t)(0   + t * (128 - 0));
 
-            pixel.setPixelColor(i, pixel.Color(red, green, blue)); // Set pixel to random color
+            pixel.setPixelColor(i, pixel.Color(red, green, blue)); // Set pixel to gradient color
             pixel.show();                                  // Update the strip
             // draw tail
             for (int k = 1; k <= key; k++) {
@@ -71,7 +71,7 @@ void light_leds(uint8_t key) {
             red   = (uint8_t)(0   + t * (128 - 0));
             green = (uint8_t)(255 + t * (0   - 255));
             blue  = (uint8_t)(0   + t * (128 - 0));
-            pixel.setPixelColor(i, pixel.Color(red, green, blue)); // Set pixel to random color
+            pixel.setPixelColor(i, pixel.Color(red, green, blue)); // Set pixel to gradient color
             pixel.show();                                   // Update the strip
             delay(delayval/2);                                    // Wait for a bit
             pixel.setPixelColor(i, pixel.Color(0, 0, 0));   // Turn off pixel
@@ -197,7 +197,7 @@ ISR(ADC_vect) {
   if (bufferIndex >= BUFFER_SIZE) {
     bufferIndex = 0;
     bufferFull = true;
-    // Copy to real and imag buffers
+    // Copy completed frame to realBuffer for processing in loop()
     //void *memcpy(void *dest, const void *src, size_t n);
     memcpy(realBuffer, buffer, BUFFER_SIZE * sizeof(int8_t));
     //memmove(buffer, buffer + OVERLAP, (BUFFER_SIZE-OVERLAP) * sizeof(int8_t));
@@ -298,12 +298,12 @@ void setup() {
          | (1 << ADIE)        // Enable ADC interrupt
          | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0); // Prescaler = 128 → 125kHz ADC clock
 
-  // --- Configure Timer1 for 8 kHz ---
+  // --- Configure Timer1 for SAMPLE_RATE (2048 Hz) ---
   cli();
   TCCR1A = 0;
   TCCR1B = 0;
   TCNT1  = 0;
-  OCR1A = (16000000 / (8 * SAMPLE_RATE)) - 1; // 249
+  OCR1A = (16000000 / (8 * SAMPLE_RATE)) - 1; // 975
   TCCR1B |= (1 << WGM12);   // CTC mode
   TCCR1B |= (1 << CS11);    // Prescaler = 8
   TIMSK1 |= (1 << OCIE1A);  // Enable compare interrupt
@@ -311,7 +311,7 @@ void setup() {
 
   DDRB |= (1 << PB0) | (1 << PB1) | (1 << PB2) | (1 << PB3); // Set PB0, PB1, PB2, PB3 as output (for debugging)
 
-    pixel.setBrightness(10); // Set brightness to about 20% (max = 255)
+    pixel.setBrightness(10); // Set brightness to about 4% (max = 255)
     pixel.begin();        // Initialize the NeoPixel
     pixel.show();         // Turn off all pixels at start
 

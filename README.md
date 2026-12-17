@@ -91,4 +91,3 @@ include/, lib/, test/   PlatformIO default folders (empty apart from their READM
 - `acf()` and the power sum add up into `int16_t`, which can overflow on loud input and corrupt the pitch or power result. Using `int32_t` accumulators would avoid this.
 - The ADC ISR copies into `realBuffer` while `loop()` may still be reading it, and `light_leds()` blocks for up to about a second, so frames are skipped and can occasionally be torn.
 - `OVERLAP` is defined but not used; frames do not overlap.
-- Some comments in `setup()` are out of date: the timer runs at 2048 Hz, not 8 kHz, so `OCR1A` is 975, not 249. The brightness comment says about 20%, but 10/255 is about 4%.
