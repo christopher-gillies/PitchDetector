@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "pitch_detector")(type "KiCad")(uri "${KIPRJMOD}/pitch_detector.kicad_sym")(options "")(descr "Module sockets and mode switch"))
+)

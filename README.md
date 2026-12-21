@@ -21,6 +21,8 @@ The percentages are notes read correctly at normal volume, from about 290 simula
 
 100 cents = one piano key to the next. The full tuner has not been measured on real hardware yet. [Full report](sim/performance-report.pdf) · [How it was tested](#performance-report-noise-and-volume)
 
+**Want a finished one?** There is a [printed circuit board](#printed-circuit-board) ready for JLCPCB and a [3D-printed case](#3d-printed-case).
+
 ## Wiring diagrams
 
 ### Arduino Uno with TFT screen
@@ -89,6 +91,121 @@ The compact Nano layout swaps the last two: `D9` goes to A3 (B3 to screen A0) an
 - **GND:** screen GND, CS and LED-, and 74LVC245 GND (pin 10), OE (pin 19) and the unused inputs A5 to A8 (pins 6 to 9). Compact Nano layout: A8 goes to 3.3 V instead.
 - **Backlight:** 5 V through R3 to LED+.
 - Leave `D10` and the SD card pins (SD_CS, MOSI, MISO, SCK) unconnected.
+
+## Printed circuit board
+
+A ready-to-order board for the Nano version, with 3 × AA battery power added. JLCPCB solders every part, including the sockets. The Nano, screen, microphone and amp plug in.
+
+<img src="docs/pcb/assembled.png" alt="3D view of the board with the screen, Nano, microphone, amp and knob in place" width="700">
+
+| [Top](docs/pcb/top.png) | [Bottom](docs/pcb/bottom.png) |
+|---|---|
+| <img src="docs/pcb/top.png" alt="Top of the board" width="380"> | <img src="docs/pcb/bottom.png" alt="Bottom of the board" width="380"> |
+
+100 × 80 mm, 2 layers, M3 holes in the corners. **It has been checked and simulated, but not built yet.**
+
+**Before ordering, [print it at actual size](docs/pcb/actual_size.pdf)** (US Letter, 100% scale; the ruler must measure 100 mm) and lay your modules on it. The outlines of the screen, microphone and amp were measured from photos, not datasheets.
+
+[<img src="docs/pcb/schematic.png" alt="Schematic of the board" width="800">](docs/pcb/schematic.pdf)
+
+### Differences from the breadboard
+
+- **Battery power:** 3 × AA (4.5 V) into the screw terminal. Q1 protects against batteries put in backwards, and U2 makes a steady 5 V as the batteries run down.
+- **R1 and R2 are 680 Ω**, the nearest standard value to the 650 Ω measured on the breadboard. The clean, real-piano and noisy-room tests pass with them.
+- **R6 and C4** keep noise on the 5 V line out of the microphone.
+- The mode switch and the on/off switch are slide switches on the right edge.
+- The firmware is the same.
+
+### Plugging it together
+
+1. The Nano, screen, microphone and amp need their **pin headers already soldered on**. Buy them that way if you don't want to solder.
+2. Plug each into its labeled socket: Nano with USB at the left edge, screen picture up, microphone facing up, amp with its screw terminal toward the bottom edge.
+3. **Speaker:** plug it into SPEAKER, and run two short wires from the amp's screw terminal to AMP FROM. Or skip both and screw the speaker's wires straight into the amp.
+4. **Battery holder:** red wire to **+**, black to **−**.
+5. Turn the knob fully left for the tuner, and to the right for the metronome.
+
+If the picture is upside down, change `TFT_ROTATION` from 1 to 3. With USB plugged in, switch the battery off to save it. The switch only controls the battery, so on USB the tuner is always on.
+
+### Ordering from JLCPCB
+
+The files are in [`pcb/jlcpcb/`](pcb/jlcpcb).
+
+1. Upload `pitch_detector_gerbers.zip`. The defaults are fine: 2 layers, 1.6 mm.
+2. Turn on **PCB Assembly**, top side. Choose **Standard** if Economic won't solder the through-hole parts (sockets, knob, switches, terminal).
+3. Upload `bom.csv` and `cpl.csv`, and check that every line found its part and is in stock.
+4. **Check the placement preview.** Pin 1 of U1 is at its lower right, and pin 1 of U2 at its upper left. Q1's single leg points right, toward the battery terminal. The terminal's wire openings face right, and both switch levers stick out over the right edge. Every socket sits on its holes. The turns for U1, U2, the knob, switches and speaker socket come from comparing part drawings and have not been seen in JLCPCB's preview yet. If one is wrong, turn it there.
+
+| Ref | Part | LCSC |
+|---|---|---|
+| J1, J2 | 1×15 socket (Nano) | C22373901 |
+| J3 | 1×16 socket (screen) | C22373902 |
+| J4 | 1×7 socket (amp) | C22373893 |
+| J5 | 1×3 socket (microphone) | C22373889 |
+| J6 | 1×2 socket (from the amp) | C22373888 |
+| J7 | JST PH 2-pin (speaker) | C131337 |
+| J8 | 5 mm screw terminal (battery) | C474881 |
+| RV1 | 10 kΩ knob, Alps RK09K1130A70 | C351173 |
+| SW1, SW2 | Slide switch, C&K JS202011AQN | C221662 |
+| U1 | SN74LVC245A level shifter | C7848 |
+| U2 | TPS61023 5 V converter | C919459 |
+| Q1 | AO3401A MOSFET | C15127 |
+| L1 | 1 µH inductor | C42193 |
+| R1, R2 | 680 Ω | C17798 |
+| R3, R6 | 100 Ω | C17408 |
+| R4 / R5 | 732 kΩ / 100 kΩ | C17816 / C96346 |
+| C1, C2 | 220 nF | C5378 |
+| C3, C5 | 100 nF | C49678 |
+| C4, C6–C9 | 22 µF | C45783 |
+
+### Opening it in KiCad, and the simulation
+
+Open `pcb/pitch_detector.kicad_pro` in KiCad 9. **Alt+3** in the board editor shows it in 3D. The scripts make everything again:
+
+```sh
+python3 pcb/generate_schematic.py      # the schematic
+python3 pcb/models.py                  # 3D models of the modules
+python3 pcb/generate_pcb.py            # the board, routed (needs gcc)
+python3 pcb/check_board.py             # every pin against a separately written circuit list
+python3 pcb/sim/audio_power_sim.py --kicad   # SPICE simulation
+python3 pcb/export_jlcpcb.py           # JLCPCB files, pictures, PDFs
+```
+
+The first and third overwrite changes made by hand in KiCad.
+
+The simulation checks the microphone filter against the breadboard's, the ADC's reading error, the microphone's supply, reversed batteries, and the 5 V converter's voltage, ripple and coil current. The converter's control loop is not modeled, so its reaction to sudden loads needs checking on a real board. To plot the filters in KiCad, open `pcb/sim/audio_power_sim.kicad_pro` and choose *Inspect → Simulator* ([drawing](docs/pcb/simulation.pdf)).
+
+## 3D-printed case
+
+<img src="docs/case/closed.png" alt="The closed case" width="420"> <img src="docs/case/exploded.png" alt="The case taken apart" width="420">
+
+Four parts in [`case/stl/`](case/stl), 107 × 87 × 50 mm without the knob. The screen looks out through a sloped frame, the speaker plays through slots in the bottom ([picture](docs/case/back.png)), and the batteries have their own door.
+
+**Measure first.** These sizes are estimates. They are at the top of [`case/generate_case.py`](case/generate_case.py), marked `(m)`:
+
+- battery holder: 48 × 58 × 16 mm
+- speaker: 31 × 70 × 17 mm
+- the screen's visible area and the height of its glass
+- the microphone's position and height
+
+Change them, then run:
+
+```sh
+python3 -m venv venv && venv/bin/pip install manifold3d numpy pillow
+venv/bin/python case/generate_case.py
+```
+
+The script also checks that nothing overlaps and that the loaded board slides in.
+
+**Print** in PLA or PETG with 0.2 mm layers, no supports, lying as the files come: shell face down, knob top down. Print the knob first to test its fit on the shaft.
+
+**Put together:**
+
+1. Tape the battery holder to the inside of its door, open side up. Set the speaker face down in its four corners.
+2. Lead both cables through the notch in the board's right edge and connect them.
+3. Slide the board up into the shell, close the bottom, and fasten it with four M3 × 16 mm screws from below. They go through the bottom's posts and the board.
+4. Fasten the door with two M3 × 8 mm screws, stick on four rubber feet at least 3 mm high so the speaker isn't covered, and push the knob on.
+
+**Selling it:** build and use one yourself first. Electronics sold as a finished product usually need radio-interference (EMC) compliance, such as FCC rules in the US and CE marking in the EU, so check what applies where you sell.
 
 ## Reading the display
 

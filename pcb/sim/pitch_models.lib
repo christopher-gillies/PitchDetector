@@ -1,0 +1,11 @@
+* SPICE model for the pitch detector's battery protection.
+* Used by audio_power_sim.kicad_sch (KiCad's simulator) and audio_power_sim.py.
+
+* AO3401A P-channel MOSFET: Vth about -0.9 V, Rds(on) about 50 mOhm at
+* -4.5 V, with its body diode (drain to source).
+.subckt AO3401A_SIM D G S
+M1 D G S S PMOS_AO3401 W=1 L=1
+DB1 D S DBODY
+.ends AO3401A_SIM
+.model PMOS_AO3401 PMOS (LEVEL=1 VTO=-0.9 KP=12 RD=0.02 RS=0.02 CGSO=1n CGDO=0.3n)
+.model DBODY D (IS=1e-12 N=1.1 RS=0.05)
