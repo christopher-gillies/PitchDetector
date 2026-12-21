@@ -1,6 +1,8 @@
 # PitchDetector
 
-A tuner for guitar and piano on an Arduino Uno or Nano (ATmega328P). It listens through a microphone, finds the pitch and shows the note, and how flat or sharp it is, on a 12-LED WS2812 strip.
+A tuner for guitar and piano on an Arduino Uno or Nano (ATmega328P). It listens through a microphone, finds the pitch and shows the note, and how flat or sharp it is, on a 1.8" color screen.
+
+![Three example screens: in tune, flat and sharp](hardware/screen.png)
 
 ## Wiring
 
@@ -8,7 +10,6 @@ A tuner for guitar and piano on an Arduino Uno or Nano (ATmega328P). It listens 
 |---|---|
 | Mic amp OUT | R1, R2 low-pass filter, then `A0` |
 | Mic amp VCC / GND | 5 V / GND |
-| WS2812 strip DIN | `D6` (plus 5 V and GND) |
 | Mode (optional) | `D2` to GND = guitar; left open = piano |
 
 | Part | Value |
@@ -16,8 +17,28 @@ A tuner for guitar and piano on an Arduino Uno or Nano (ATmega328P). It listens 
 | R1, R2 (filter) | 650 Ω, as read on a multimeter |
 | C1, C2 (filter, cylindrical) | 0.22 µF |
 | C3, C4 (power smoothing, orange, marked `104`) | 0.1 µF |
+| C5 (next to the 74LVC245) | 0.1 µF |
+| R3 (screen backlight) | 100 Ω |
+| U2 (level shifter) | SN74LVC245A, DIP-20 |
+| Screen | KMR-1.8 SPI, ST7735, 128x160 |
 
 Together R1, R2, C1 and C2 cut off at about 420 Hz (-3 dB). Higher notes are quieter but still detected.
+
+### Screen
+
+The screen needs 3.3 V signals. The 74LVC245 runs on 3.3 V and accepts the Arduino's 5 V signals.
+
+| Arduino | 74LVC245 in | 74LVC245 out | Screen pin |
+|---|---|---|---|
+| `D13` | A1 (pin 2) | B1 (pin 18) | SCL |
+| `D11` | A2 (pin 3) | B2 (pin 17) | SDA |
+| `D8` | A3 (pin 4) | B3 (pin 16) | RESET |
+| `D9` | A4 (pin 5) | B4 (pin 15) | A0 |
+
+- **3.3 V:** screen VCC, and 74LVC245 VCC (pin 20) and DIR (pin 1). **Never connect either VCC to 5 V.**
+- **GND:** screen GND, CS and LED-, and 74LVC245 GND (pin 10), OE (pin 19) and the unused inputs A5 to A8 (pins 6 to 9).
+- **Backlight:** 5 V through R3 to LED+.
+- Leave `D10` and the SD card pins (SD_CS, MOSI, MISO, SCK) unconnected.
 
 ### Arduino Uno
 
@@ -31,15 +52,22 @@ Together R1, R2, C1 and C2 cut off at about 420 Hz (-3 dB). Higher notes are qui
 
 ![Arduino Nano breadboard layout](hardware/nano-breadboard.png)
 
-The breadboard drawings are tidied versions, not exact hole positions from the [build photo](hardware/build-photo.jpg). Resistor stripes are not drawn as a color code.
+The Nano layout needs a full-size (63-row) breadboard. On many of these the power rails are split halfway: join the halves with jumpers.
+
+The breadboard drawings are tidied versions, not exact hole positions from the [build photo](hardware/build-photo.jpg), which shows the earlier build without the screen. Resistor stripes are not drawn as a color code.
 
 ## Reading the display
 
-LED 1 is A, then A♯, B, C, C♯, D, D♯, E, F, F♯, G, and LED 12 is G♯.
+The screen shows the note and octave, the measured and goal frequencies, how far off you are in cents (100 cents = one piano key to the next), and a needle that should sit over the green mark.
 
-- **Green:** in tune (within 5 cents; 100 cents = one piano key to the next)
-- **Blue:** flat, so tighten. Extra dim LEDs trail toward the lower notes.
-- **Red:** sharp, so loosen. Extra dim LEDs trail toward the higher notes.
+- **Green, IN TUNE:** within 5 cents
+- **Blue, TUNE UP:** flat, so tighten
+- **Red, TUNE DOWN:** sharp, so loosen
+- **Gray, PLAY NOTE:** the note has stopped; the last reading stays up
+
+The bottom line shows the six guitar strings, or the piano key number.
+
+If the picture has stray pixels at the edges, add `build_flags = -DTFT_TAB=INITR_GREENTAB` to `platformio.ini`. If it is upside down, use `-DTFT_ROTATION=3`.
 
 At 115200 baud the serial monitor also prints the octave and exact error, e.g. `E2  82.41 Hz  +0.1 cents`. Send `g` for guitar, `p` for piano, or `a` to follow the `D2` pin.
 

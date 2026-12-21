@@ -2,7 +2,7 @@
 # PNGs: rsvg-convert -z 2 uno-schematic.svg -o uno-schematic.png (and so on)
 # If the R or C values change, update their labels and the '420 Hz' caption (0.374 / (2 pi R C)) here.
 import math
-P=22; RED,BLK,YEL,GRN,BLU='#d62828','#222','#d99a00','#118a5b','#1f5fd0'
+P=22; RED,BLK,YEL,GRN,BLU,PUR,CYN,ORG,PNK='#d62828','#222','#d99a00','#118a5b','#1f5fd0','#7a3fb5','#1aa3b8','#ee7a1c','#d6569f'
 F='font-family="Arial,Helvetica,sans-serif"'
 def T(x,y,s,size=14,a='start',w='400',c='#111',rot=None):
     r=f' transform="rotate({rot} {x} {y})"' if rot is not None else ''
@@ -21,26 +21,27 @@ def L(p,c='#111',w=2.2,r=0,halo=False):
 def W(p,c): return L(p,c,5,14,True)+C(*p[0],4.5,c,'#fff')+C(*p[-1],4.5,c,'#fff')
 def svg(w,h,b): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">{R(0,0,w,h,"#fff")}{b}</svg>'
 # ---------- breadboard
-BX,BY=150,120
+BX,BY=150,190
+N=30   # breadboard rows; the Nano needs a full-size board (63)
 col={'L+':BX+20,'L-':BX+20+P}
 for i,c in enumerate('abcde'): col[c]=BX+100+i*P
 for i,c in enumerate('fghij'): col[c]=BX+100+(4+3+i)*P
 col['R+']=col['j']+58; col['R-']=col['R+']+P
 BR=col['R-']+20
 def H(c,r): return (col[c],BY+r*P-(9 if c[0] in 'LR' else 0))
-RAIL=[r for g in range(5) for r in range(2+6*g,7+6*g)]
 def board():
-    s=R(BX,BY-18,BR-BX,31*P+36,'#f6f3ec','#b9b3a5',6)
-    s+=R(col['e']+P*1.1,BY-18,P*.8,31*P+36,'#e4dfd2')
-    for c,k in(('L+',-12),('R+',-12)): s+=L([(col[c]+k,BY+22),(col[c]+k,BY+30*P)],RED,2)
-    for c in('L-','R-'): s+=L([(col[c]+12,BY+20),(col[c]+12,BY+30*P)],BLU,2)
+    RAIL=[r for g in range((N+3)//6) for r in range(2+6*g,7+6*g) if r<=N]
+    s=R(BX,BY-18,BR-BX,(N+1)*P+36,'#f6f3ec','#b9b3a5',6)
+    s+=R(col['e']+P*1.1,BY-18,P*.8,(N+1)*P+36,'#e4dfd2')
+    for c,k in(('L+',-12),('R+',-12)): s+=L([(col[c]+k,BY+22),(col[c]+k,BY+N*P)],RED,2)
+    for c in('L-','R-'): s+=L([(col[c]+12,BY+20),(col[c]+12,BY+N*P)],BLU,2)
     for c in('L+','L-','R+','R-'):
         s+=T(col[c]+(-12 if '+' in c else 12),BY+14,'+' if '+' in c else '−',18,'middle','700',RED if '+' in c else BLU)
         for r in RAIL: x,y=H(c,r); s+=R(x-3.5,y-3.5,7,7,'#8d8778',r=1)
     for c in 'abcdefghij':
         s+=T(col[c],BY+4,c,12,'middle',c='#666')
-        for r in range(1,31): x,y=H(c,r); s+=R(x-3.5,y-3.5,7,7,'#8d8778',r=1)
-    for r in range(1,31):
+        for r in range(1,N+1): x,y=H(c,r); s+=R(x-3.5,y-3.5,7,7,'#8d8778',r=1)
+    for r in range(1,N+1):
         s+=T(col['a']-13,BY+r*P+4,r,11,'end',c='#666')+T(col['j']+13,BY+r*P+4,r,11,c='#666')
     return s
 def res(p,q,n,lx,ly):  # stripes are plain on purpose: they do not encode a value
@@ -57,7 +58,7 @@ def cap(row,railrow,n):
     return s+T(cx+34,y+20,'+',15,'middle','700',RED)+T(cx-6,y+31,'0.22 µF',13,'middle','700')
 def disc(k,row,n):
     (x,y),(u,v)=H(k+'+',row),H(k+'-',row); m=(x+u)/2
-    return L([(x,y),(u,y)],'#777',2.5)+C(x,y,3.5,'#555')+C(u,v,3.5,'#555')+f'<ellipse cx="{m}" cy="{y}" rx="14" ry="7.5" fill="#e0672f" stroke="#8f3a12" stroke-width="1.5"/>'+(tag(BX-90,y+4,n) if k=='L' else tag(m-64,y+1.5*P,n))
+    return L([(x,y),(u,y)],'#777',2.5)+C(x,y,3.5,'#555')+C(u,v,3.5,'#555')+f'<ellipse cx="{m}" cy="{y}" rx="14" ry="7.5" fill="#e0672f" stroke="#8f3a12" stroke-width="1.5"/>'+(tag(BX-90,y+4,n) if k=='L' else tag(m-64,y+1.5*P,n) if N==30 else tag(BR+22,y+4,n))
 def mic():
     x,y=H('e',26); s=R(x-10,y-4,150,5.6*P,'#a3246f','#6d1549',5)
     s+=C(x+92,y+58,33,'#c9c9c9','#666')+C(x+92,y+58,27,'#333')
@@ -66,78 +67,118 @@ def mic():
 def front():
     s=W([H('L-',28),(col['L-']+30,H('L-',28)[1]),(col['L-']+30,H('a',29)[1]),H('a',29)],BLK)
     s+=W([H('L+',30),(col['L+'],BY+31*P+4),(col['a']-P,BY+31*P+4),(col['a']-P,H('a',30)[1]),H('a',30)],RED)
-    s+=cap(16,16,'C2')+cap(22,22,'C1')+disc('L',5,'C3 0.1 µF')+disc('R',30,'C4 0.1 µF')
-    s+=res(H('d',28),H('d',22),'R1 650 Ω',col['e']+16,BY+25*P)+res(H('e',22),H('e',16),'R2 650 Ω',col['e']+16,BY+19*P)
+    s+=cap(16,16,'C2')+cap(22,22,'C1')+disc('L',5,'C3 0.1 µF')+disc('R',30 if N==30 else 24,'C4 0.1 µF')+backlight()
+    s+=res(H('d',28),H('d',22),'R1 650 Ω',col['d']-88,BY+25*P)+res(H('e',22),H('e',16),'R2 650 Ω',col['e']-88,BY+19*P)
     return s
 def jumpers():
     return W([H('L+',2),(col['L+'],BY-46),(col['R+'],BY-46),H('R+',2)],RED)+W([H('L-',3),(col['L-'],BY-32),(col['R-'],BY-32),H('R-',3)],BLK)
-def ring(cx,cy,r=78):
-    s=R(cx-128,cy-42,362,84,'#1c1c1c','#000',5)
-    for i in range(12):
-        x=cx-50+i*24; s+=R(x-9,cy-9,18,18,'#f5f5f5','#888',3)+C(x,cy,5,'#ffe9a8')
-    return s+T(cx+82,cy+62,'12-LED WS2812 strip',14,'middle','700')
-def pads(cx,cy,r,names,colors):
-    s='';pts=[]
-    for i,(n,c) in enumerate(zip(names,colors)):
-        y=cy-26+i*26; x=cx-r-46; s+=R(x,y-10,56,20,'#1c1c1c',r=3)+C(x+8,y,5,'#e0b040')+T(x+18,y+4,n,11,w='700',c='#fff'); pts.append((x+8,y))
-    return s,pts
+def flat(p,q,n):   # small resistor lying flat between two holes
+    m=((p[0]+q[0])/2,(p[1]+q[1])/2); an=math.degrees(math.atan2(q[1]-p[1],q[0]-p[0]))
+    return L([p,q],'#777',2.5)+f'<g transform="translate({m[0]} {m[1]}) rotate({an})">{R(-20,-8,40,16,"#4aa3cf","#22678a",6)}</g>'+C(*p,3.5,'#555')+C(*q,3.5,'#555')
+def backlight(): return flat(H('f',18),H('i',19),'R3')+tag(col['f']-10,BY+20.6*P,'R3 100 Ω')+W([H('R+',18),H('j',18)],RED)
+# signals through the 74LVC245, in chip order A1..A4: screen pin, Arduino pin, color
+SIG=[('SCL','13',BLU),('SDA','11',GRN),('RESET','8',CYN),('A0','9',PUR)]
+def chip(r0):      # pin 1 at e(r0), notch at the top. Left: DIR A1..A8 GND. Right: VCC OE B1..B8
+    x,y=H('e',r0); u,v=H('f',r0+9)
+    s=R(x-5,y-13,u-x+10,v-y+26,'#1d1d1d','#000',3)+C((x+u)/2,y-10,6,'#555')
+    for k,(a,b) in enumerate(zip(['DIR','A1','A2','A3','A4','A5','A6','A7','A8','GND'],['VCC','OE','B1','B2','B3','B4','B5','B6','B7','B8'])):
+        p,q=H('e',r0+k),H('f',r0+k)
+        s+=R(p[0]-5,p[1]-5,10,10,'#cfcfcf','#555',1)+R(q[0]-5,q[1]-5,10,10,'#cfcfcf','#555',1)+T(p[0]+8,p[1]+4,a,9,c='#fff')+T(q[0]-8,q[1]+4,b,9,'end',c='#fff')
+    s+=T((x+u)/2+3,(y+v)/2,'74LVC245',11,'middle','700','#fff',-90)
+    g=[r for r in range(r0+4,r0+20) if r%6!=1][1 if r0==1 else 0:]     # rail holes near rows A5..GND
+    for k in range(5): s+=W([H('a',r0+5+k),H('L-',g[k])],BLK)
+    rr=[r for r in range(r0+3,r0+9) if r%6!=1][0]
+    a,z=H('j',r0+1),H('R-',rr); s+=W([a,(a[0]+30,a[1]),(a[0]+30,z[1]),z],BLK)
+    a,z=H('d',r0),H('g',r0); s+=W([a,(a[0],a[1]-P),(z[0],a[1]-P),z],ORG)
+    (a,b),(c,e)=H('h',r0),H('h',r0+1); s+=f'<ellipse cx="{a}" cy="{(b+e)/2}" rx="7.5" ry="14" fill="#e0672f" stroke="#8f3a12" stroke-width="1.5"/>'
+    return s+tag(col['h']-13,e+22,'C5')
+PINS=['LED−','LED+','SD_CS','MOSI','MISO','SCK','CS','SCL','SDA','A0','RESET','NC','NC','NC','VCC','GND']
+def tft(x,y):   # front view, pins on the left; returns pin positions
+    s=R(x-14,y-22,400,344,'#1c5a9c','#0f3d6e',12)
+    for cx,cy in((x+370,y-8),(x+370,y+308)): s+=C(cx,cy,8,'#fff','#0f3d6e')
+    for i,n in enumerate(PINS):
+        used=n in('LED−','LED+','CS','SCL','SDA','A0','RESET','VCC','GND')
+        s+=C(x,y+i*20,5,'#e0b040' if used else '#8a8f96')+T(x+11,y+i*20+4,n,11,c='#fff' if used else '#9dbbd8',w='700' if used else '400')
+    a,b=x+72,y+26; s+=R(a,b,288,230,'#0b0b0b','#eee',3,5)
+    s+=T(a+18,b+92,'A',92,w='700',c='#4dbeff')+T(a+84,b+92,'2',40,w='700',c='#4dbeff')+T(a+268,b+44,'108.11',32,'end','700','#fff')+T(a+268,b+66,'goal 110.00 Hz',14,'end',c='#999')+T(a+268,b+98,'−30 cents',22,'end','700','#4dbeff')
+    s+=L([(a+24,b+142),(a+264,b+142)],'#888',2)+R(a+132,b+138,24,7,'#00e040')+R(a+69,b+112,7,24,'#4dbeff')+T(a+144,b+186,'TUNE UP',30,'middle','700','#4dbeff')+T(a+144,b+214,'Guitar strings: E2 A2 D3 G3 B3 E4',12,'middle',c='#999')
+    s+=T(x+216,y+288,'1.8" SPI screen, 128x160 (front view)',14,'middle','700','#fff')
+    P={}
+    for i,n in enumerate(PINS): P.setdefault(n,(x,y+i*20))
+    return s,P
+def screen(Q,r0,gr):    # gr: ground rail rows for LED-, CS, GND
+    s=''
+    for r,n,k in zip(gr,('LED−','CS','GND'),(30,52,74)):
+        q=H('R-',r); s+=W([q,(BR+k,q[1]),(BR+k,Q[n][1]),Q[n]],BLK)
+    for k,(n,_,c) in enumerate(SIG):
+        q=H('j',r0+2+k); x=BR+96+18*(3-k if Q[n][1]>q[1] else k); s+=W([q,(x,q[1]),(x,Q[n][1]),Q[n]],c)
+    q=H('j',19); s+=W([q,(BR+168,q[1]),(BR+168,Q['LED+'][1]),Q['LED+']],PNK)
+    q=H('j',r0); s+=W([q,(BR+186,q[1]),(BR+186,Q['VCC'][1]),Q['VCC']],ORG)
+    return s
+NOTE='The 74LVC245 runs on 3.3 V and turns the 5 V signals into 3.3 V. Screen VCC is 3.3 V, never 5 V. R3 feeds the backlight. C5 is 0.1 µF.'
 def uno():
-    ux,uy=BR+150,BY+190; UW,UH=300,430
+    global N; N=30
+    ux,uy=BR+350,BY+345; UW,UH=300,430
     s=T(35,42,'Arduino Uno: breadboard layout',24,w='700')+board()+mic()+jumpers()
-    rx,ry=ux+190,BY+52; s+=ring(rx,ry); ps,pt=pads(rx,ry,78,['5V','GND','DIN'],'123')
+    g,Q=tft(BR+330,BY-20); s+=g
     s+=R(ux+92,uy+UH-46,72,84,'#c8c8c8','#777',4)+T(ux+128,uy+UH+20,'USB',14,'middle','700')
     s+=R(ux+215,uy+UH-50,52,66,'#222',r=4)
     s+=R(ux,uy,UW,UH,'#0f8a92','#0a5d63',12)
     s+=R(ux+175,uy+75,42,215,'#222',r=3)+T(ux+196,uy+185,'ATmega328P',13,'middle',c='#ddd',rot=90)
     s+=T(ux+118,uy+190,'ARDUINO',22,'middle','700','#fff',-90)+T(ux+145,uy+190,'UNO',22,'middle','700','#fff',-90)
-    s+=ps
     lp={};y=uy+22
     s+=R(ux+4,uy+12,18,18.5*18+20,'#222',r=2)
     for n in ['0','1','2','3','4','5','6','7',None,'8','9','10','11','12','13','GND','AREF','SDA','SCL']:
-        if n: lp[n]=(ux+13,y); s+=R(ux+9,y-4,8,8,'#777')+T(ux+27,y+4,('D' if n.isdigit() else '')+n,11,c='#fff',w='700' if n in('6','GND') else '400')
+        if n: lp[n]=(ux+13,y); s+=R(ux+9,y-4,8,8,'#777')+T(ux+27,y+4,('D' if n.isdigit() else '')+n,11,c='#fff',w='700' if n in('8','9','11','13','GND') else '400')
         y+=18 if n else 9
     rp={};y=uy+22;s+=R(ux+UW-22,uy+12,18,15*18+22,'#222',r=2)
     for n in ['A5','A4','A3','A2','A1','A0',None,'VIN','GND','GND2','5V','3V3','RST','IOREF','NC']:
-        if n: rp[n]=(ux+UW-13,y); s+=R(ux+UW-17,y-4,8,8,'#777')+T(ux+UW-27,y+4,n.replace('GND2','GND'),11,'end',c='#fff',w='700' if n in('A0','5V') else '400')
+        if n: rp[n]=(ux+UW-13,y); s+=R(ux+UW-17,y-4,8,8,'#777')+T(ux+UW-27,y+4,n.replace('GND2','GND'),11,'end',c='#fff',w='700' if n in('A0','5V','3V3') else '400')
         y+=18 if n else 9
     s+=front()
-    c1,c2,c3,c4=BR+32,BR+58,BR+84,BR+112
+    c1,c2,c4=BR+22,BR+44,BR+66
     yb=uy+UH+62
     a=H('b',16); s+=W([a,(a[0],a[1]-P/2),(c1,a[1]-P/2),(c1,yb+26),(ux+UW+56,yb+26),(ux+UW+56,rp['A0'][1]),rp['A0']],YEL)
-    q=H('R+',23); s+=W([q,(c2,q[1]),(c2,yb),(ux+UW+30,yb),(ux+UW+30,rp['5V'][1]),rp['5V']],RED)
+    q=H('R+',29); s+=W([q,(c2,q[1]),(c2,yb),(ux+UW+30,yb),(ux+UW+30,rp['5V'][1]),rp['5V']],RED)
     q=H('R-',28); s+=W([q,(c4,q[1]),(c4,lp['GND'][1]),lp['GND']],BLK)
-    q=H('R+',12); s+=W([q,(q[0],q[1]-11),(c1,q[1]-11),(c1,pt[0][1]),pt[0]],RED)
-    q=H('R-',12); s+=W([q,(c2,q[1]),(c2,pt[1][1]),pt[1]],BLK)
-    s+=W([lp['6'],(c3,lp['6'][1]),(c3,pt[2][1]),pt[2]],GRN)
-    s+=tag(ux+UW+36,rp['A0'][1]-16,'A0 audio',YEL)
-    return svg(ux+UW+150,yb+60,s+legend(35,yb+44))
+    s+=chip(1)+screen(Q,1,(8,9,10))
+    for k,((n,p,c),h) in enumerate(zip(SIG,'dcba')):
+        q=H(h,2+k); t=BY-62-12*k; x=BR+230+18*k; s+=W([q,(q[0]+11,q[1]-11),(q[0]+11,t),(x,t),(x,lp[p][1]),lp[p]],c)
+    q=H('i',1); z=rp['3V3']; s+=W([q,(q[0]+11,q[1]-11),(BR+204,q[1]-11),(BR+204,BY+324),(ux+UW+82,BY+324),(ux+UW+82,z[1]),z],ORG)
+    s+=tag(ux+UW+92,rp['A0'][1]-4,'A0 audio',YEL)
+    return svg(ux+UW+190,yb+90,s+legend(35,yb+50)+T(35,yb+76,NOTE,14))
 def legend(x,y):
     s=''
-    for n,c in(('5 V',RED),('Ground',BLK),('Audio',YEL),('LED data',GRN)): s+=L([(x,y),(x+26,y)],c,5)+T(x+34,y+5,n,14); x+=60+len(n)*8.5
+    for n,c in(('5 V',RED),('3.3 V',ORG),('Ground',BLK),('Audio',YEL),('A0 / DC',PUR),('RESET',CYN),('SDA',GRN),('SCL',BLU),('Backlight',PNK)): s+=L([(x,y),(x+26,y)],c,5)+T(x+34,y+5,n,14); x+=60+len(n)*8.5
     return s
 def nano():
-    s=T(35,42,'Arduino Nano: breadboard layout',24,w='700')+board()+mic()+jumpers()
+    global N; N=63; R0=36
+    s=T(35,42,'Arduino Nano: breadboard layout (full-size breadboard)',24,w='700')+board()+mic()+jumpers()
     x0,y0=H('d',1);x1,y1=H('h',15)
     s+=R(x0-11,y0-14,x1-x0+22,y1-y0+28,'#0f6f9a','#084a68',5)+R((x0+x1)/2-24,y0-30,48,42,'#c8c8c8','#777',3)+T((x0+x1)/2,y0-4,'USB',12,'middle','700')
     s+=R((x0+x1)/2-20,y0+120,40,40,'#222',r=3)+T((x0+x1)/2,y0+90,'NANO',15,'middle','700','#fff')
     lf=['D13','3V3','REF','A0','A1','A2','A3','A4','A5','A6','A7','5V','RST','GND','VIN'];rt=['D12','D11','D10','D9','D8','D7','D6','D5','D4','D3','D2','GND','RST','RX0','TX1']
     for i in range(15):
         a=H('d',i+1);b=H('h',i+1)
-        s+=C(*a,4.5,'#e0b040')+C(*b,4.5,'#e0b040')+T(a[0]+8,a[1]+4,lf[i],10,c='#fff',w='700' if lf[i] in('A0','5V','GND') else '400')+T(b[0]-8,b[1]+4,rt[i],10,'end',c='#fff',w='700' if rt[i]=='D6' else '400')
+        s+=C(*a,4.5,'#e0b040')+C(*b,4.5,'#e0b040')+T(a[0]+8,a[1]+4,lf[i],10,c='#fff',w='700' if lf[i] in('D13','3V3','A0','5V','GND') else '400')+T(b[0]-8,b[1]+4,rt[i],10,'end',c='#fff',w='700' if rt[i] in('D11','D9','D8') else '400')
     s+=front()
     a,b=H('b',16),H('b',4);m=a[0]+P/2; s+=W([a,(m,a[1]-14),(m,b[1]+14),b],YEL)
     q,z=H('a',12),H('L+',12); s+=W([q,(col['a']-34,q[1]),(col['a']-34,z[1]),z],RED)
     q,z=H('a',14),H('L-',14); s+=W([q,(col['a']-34,q[1]),(col['a']-34,z[1]),z],BLK)
-    rx,ry=BR+240,BY+200; s+=ring(rx,ry); ps,pt=pads(rx,ry,78,['5V','GND','DIN'],'123'); s+=ps
-    c1,c2,c3=BR+28,BR+52,BR+76
-    q=H('R+',12); s+=W([q,(q[0],q[1]-11),(c1,q[1]-11),(c1,pt[0][1]),pt[0]],RED)
-    q=H('R-',12); s+=W([q,(c2,q[1]),(c2,pt[1][1]),pt[1]],BLK)
-    q=H('i',7); s+=W([q,(q[0]+P/2,q[1]-P/2),(col['j']+36,q[1]-P/2),(col['j']+36,BY+13.1*P),(c3,BY+13.1*P),(c3,pt[2][1]),pt[2]],GRN)
-    h=BY+31*P+80
-    return svg(BR+495,h,s+legend(35,h-22))
+    g,Q=tft(BR+330,BY+560); s+=g+chip(R0)+screen(Q,R0,(45,46,47))
+    for k,((n,p,c),h) in enumerate(zip(SIG,'dcba')):
+        z=H(h,R0+1+k); t=BY+(34.4-.6*k)*P; x=BR+14 if k==0 else col['j']+62-12*k
+        if k==0: q=H('c',1); a=[q,(q[0],BY-60),(x,BY-60)]
+        else: q=H('i',{'11':2,'9':4,'8':5}[p]); a=[q,(q[0]+11,q[1]-11),(x,q[1]-11)]
+        s+=W(a+[(x,t),(z[0]+11,t),(z[0]+11,z[1]-11),z],c)
+    q,z=H('b',2),H('i',R0); s+=W([q,(q[0],BY-74),(BR+204,BY-74),(BR+204,z[1]-11),(z[0]+11,z[1]-11),z],ORG)
+    h=BY+(N+1)*P+100
+    return svg(BR+750,h,s+legend(35,h-48)+T(35,h-20,NOTE,14))
 # ---------- schematic
 def gnd(x,y): return L([(x,y),(x,y+14)])+''.join(L([(x-k,y+14+i*6),(x+k,y+14+i*6)]) for i,k in enumerate((14,9,4)))
 def v5(x,y): return L([(x,y),(x,y-14)])+L([(x-12,y-14),(x+12,y-14)],w=3)+T(x,y-21,'+5V',14,'middle','700')
+def v33(x,y): return v5(x,y).replace('+5V','+3.3V')
+def cz2(x,y,n,v): return L([(x,y),(x,y+40)])+L([(x-18,y+40),(x+18,y+40)],w=3)+L([(x-18,y+51),(x+18,y+51)],w=3)+L([(x,y+51),(x,y+80)])+gnd(x,y+80)+T(x+28,y+42,n,16,w='700')+T(x+28,y+61,v,14)
 def rz(x,y,n,v):
     p=[(x,y),(x+14,y)]+[(x+20+i*10,y+(-10 if i%2==0 else 10)) for i in range(6)]+[(x+76,y),(x+90,y)]
     return L(p)+T(x+45,y-38,n,16,'middle','700')+T(x+45,y-20,v,14,'middle')
@@ -152,20 +193,25 @@ def sch(nano):
     s+=L([(180,y),(235,y)])+rz(235,y,'R1','650 Ω (meas.)')+L([(325,y),(405,y)])+cz(365,y,'C1','0.22 µF')+C(365,y,5,'#111')
     s+=rz(405,y,'R2','650 Ω (meas.)')+L([(495,y),(700,y)])+cz(535,y,'C2','0.22 µF')+C(535,y,5,'#111')
     s+=f'<rect x="210" y="188" width="455" height="225" fill="none" stroke="#888" stroke-dasharray="6 5" rx="8"/>'+T(440,436,'Two-stage low-pass filter: about 420 Hz with these values',13,'middle',c='#444')
-    s+=R(700,140,170,250,'#eef8fa','#111',2,2.2)+T(785,262,'Arduino',17,'middle','700')+T(785,283,n,17,'middle','700')+T(785,303,'ATmega328P',12,'middle')
-    s+=T(785,120,'U1',16,'middle','700',) .replace('x="785"','x="720"')
-    s+=T(708,y+5,'A0',14)+T(785,160,'5V',14,'middle')+T(785,380,'GND',14,'middle')+T(862,y+5,'D6',14,'end')+v5(785,140)+gnd(785,390)
-    s+=T(785,452,'Powered by its USB port',12,'middle',c='#444')
-    s+=L([(870,y),(960,y)])+R(960,170,150,160,'#fffbea','#111',2,2.2)+T(1110,160,'LED1',16,'end','700')+T(1050,245,'WS2812B',15,'middle','700')+T(1050,264,'12-LED strip',13,'middle')
-    s+=T(968,y+5,'DIN',13)+T(1035,190,'5V',13,'middle')+T(1035,322,'GND',13,'middle')+v5(1035,170)+gnd(1035,330)
-    s+=T(610,y-9,'AUDIO',12,c='#444')+T(890,y-9,'LED_DATA',11,c='#444')
+    s+=R(700,140,170,330,'#eef8fa','#111',2,2.2)+T(765,300,'Arduino',17,'middle','700')+T(765,321,n,17,'middle','700')+T(765,341,'ATmega328P',12,'middle')
+    s+=T(720,120,'U1',16,'middle','700')+T(708,y+5,'A0',14)+T(785,160,'5V',14,'middle')+T(785,460,'GND',14,'middle')+v5(785,140)+gnd(785,470)+T(785,515,'Powered by its USB port',12,'middle',c='#444')
+    s+=T(610,y-9,'AUDIO',12,c='#444')
+    s+=R(1090,140,190,420,'#fffbea','#111',2,2.2)+T(1280,130,'LCD1',16,'end','700')+T(1215,265,'ST7735',15,'middle','700')+T(1215,284,'1.8" screen',13,'middle')+T(1215,302,'128x160 SPI',12,'middle')
+    s+=R(930,160,110,250,'#f3f8ee','#111',2,2.2)+T(925,152,'U2',16,'end','700')+T(985,395,'74LVC245',13,'middle','700')
+    for yy,a,k,b in((205,'D13',1,'SCL'),(250,'D11',2,'SDA'),(295,'D8',3,'RESET'),(340,'D9',4,'A0')):
+        s+=T(862,yy+5,a,14,'end')+L([(870,yy),(930,yy)])+T(937,yy+5,f'A{k}',13)+T(1033,yy+5,f'B{k}',13,'end')+L([(1040,yy),(1090,yy)])+T(1098,yy+5,b,14)
+    s+=v33(985,160)+T(985,178,'VCC, DIR',11,'middle')+gnd(985,410)+T(1003,426,'GND, OE, A5–8',11)
+    s+=T(862,435,'3V3',14,'end')+L([(870,430),(900,430)])+v33(900,430)+v33(1065,470)+L([(1065,470),(1065,475),(1090,475)])+T(1098,480,'VCC (3.3 V only)',13)
+    s+=v33(700,560)+cz2(700,560,'C5','0.1 µF (104)')+T(700,690,'Next to U2',13,'middle',c='#444')
+    s+=v5(930,520)+rz(930,520,'','R3  100 Ω')+L([(1020,520),(1090,520)])+T(1098,525,'LED+  (backlight)',14)
+    for x,nm in((1125,'LED−'),(1185,'CS'),(1245,'GND')): s+=T(x,550,nm,14,'middle')+gnd(x,560)
     s+=v5(365,530)+L([(365,530),(365,545)])+gnd(365,640)
     s+=L([(280,545),(450,545)])+L([(280,640),(450,640)])+C(365,545,5,'#111')+C(365,640,5,'#111')
     for x,n in((280,'C3'),(450,'C4')):
         s+=L([(x,545),(x,587)])+L([(x-18,587),(x+18,587)],w=3)+L([(x-18,598),(x+18,598)],w=3)+L([(x,598),(x,640)])
         s+=T(x+28 if n=='C4' else x-28,589,n,16,'start' if n=='C4' else 'end','700')+T(x+28 if n=='C4' else x-28,608,'0.1 µF (104)',14,'start' if n=='C4' else 'end')
-    s+=T(610,589,'Power smoothing, one per rail pair',13,c='#444')
-    return svg(1150,700,s)
+    s+=T(365,690,'Power smoothing, one per rail pair',13,c='#444')
+    return svg(1330,720,s)
 import os
 D=os.path.dirname(os.path.abspath(__file__))
 for f,x in(('uno-breadboard',uno()),('uno-schematic',sch(0)),('nano-breadboard',nano()),('nano-schematic',sch(1))): open(os.path.join(D,f+'.svg'),'w').write(x)
