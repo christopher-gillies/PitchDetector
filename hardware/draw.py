@@ -274,4 +274,5 @@ def sch(nano):
     return svg(1330,1030,s)
 import os
 D=os.path.dirname(os.path.abspath(__file__))
-for f,x in(('uno-breadboard',uno()),('uno-schematic',sch(0)),('nano-breadboard',nano()),('nano-schematic',sch(1))): open(os.path.join(D,f+'.svg'),'w').write(x)
+if __name__=='__main__':
+  for f,x in(('uno-breadboard',uno()),('uno-schematic',sch(0)),('nano-breadboard',nano()),('nano-schematic',sch(1))): open(os.path.join(D,f+'.svg'),'w').write(x)

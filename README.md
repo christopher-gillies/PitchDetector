@@ -18,6 +18,8 @@ A tuner for guitar and piano, and a metronome, on an Arduino Uno or Nano (ATmega
 
 ![Arduino Nano breadboard layout](hardware/nano-breadboard.png)
 
+**Printable step-by-step build sheet:** [`hardware/build-sheet.pdf`](hardware/build-sheet.pdf). Six pages with a box to tick for every part, wire and check. `python3 hardware/build_sheet.py` regenerates it.
+
 This compact layout uses two half-size breadboards. The Nano, screen and amp plug straight in, and only the speaker hangs on wires. Five of the screen's pins share rows with the level shifter, so they need no jumpers.
 
 - **On board 2 the + rail carries 3.3 V.** Never join it to a 5 V rail.
