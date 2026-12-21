@@ -1,352 +1,141 @@
+// PitchDetector: chromatic tuner for guitar and piano on an Uno or Nano (ATmega328P).
+// Audio in: A0 (mic amp through the two-stage RC filter). LEDs: WS2812 data on D6.
+// Mode: D2 open = piano (all notes), D2 wired to GND = guitar (nearest of 6 strings).
+// Serial (115200): send 'g' for guitar, 'p' for piano, 'a' to follow the D2 pin again.
 #include <Arduino.h>
-#include <avr/io.h>
-#include <avr/pgmspace.h>
 #include <Adafruit_NeoPixel.h>
+#include "pitch.h"
 
-#define LED_PIN    6      // Data pin connected to the NeoPixel
-#define LED_COUNT  12      // Number of pixels in the ring
+#define LED_PIN 6
+#ifndef LED_COUNT
+#define LED_COUNT 12            // 12+: one LED per note. Fewer: a flat/sharp meter.
+#endif
+#define MODE_PIN 2
+#define IN_TUNE_CENTS 5.0f
+#define HOLD_MS 1500            // keep showing a note this long after it fades
 
-//#include <avr/pgmspace.h>
-//https://github.com/kosme/fix_fft
+static Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
+static Tracker tracker;
 
-#define WINDOW_SIZE 512
-#define OVERLAP 256
-#define SAMPLE_RATE 2048
-#define MIN_TAU 8
-#define MAX_TAU 78
-#define BUFFER_SIZE (WINDOW_SIZE + MAX_TAU)
+// ---- Audio capture: fill one buffer, stop, then do the math -------------
+static int8_t buffer[BUFFER_SIZE];
+static volatile uint16_t count;
+static volatile bool full;
+static volatile int16_t lowest, highest;
+static volatile int32_t total;
+static int16_t baseline = 512;  // resting level, re-measured every frame
+static uint8_t shift = 2;       // scales the 10-bit reading into 8 bits; small = more gain
 
-#define NOISE      0
-#define A          1
-#define A_SHARP_B_FLAT 2
-#define B          3
-#define C          4
-#define C_SHARP_D_FLAT 5
-#define D          6
-#define D_SHARP_E_FLAT 7
-#define E          8
-#define F_T          9
-#define F_SHARP_G_FLAT 10
-#define G          11
-#define G_SHARP_A_FLAT 12
-
-Adafruit_NeoPixel pixel(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
-uint8_t red, green, blue;
-
-uint16_t delayval = 50; // animation step delay in ms
-
-void light_leds(uint8_t key) {
-    
-        //count up the pixels one by one
-        for(int i=0; i<key; i++) {
-            //generate_random_color(&red, &green, &blue);
-            float t = (float)i / (LED_COUNT - 1);
-            red   = (uint8_t)(0   + t * (128 - 0));
-            green = (uint8_t)(255 + t * (0   - 255));
-            blue  = (uint8_t)(0   + t * (128 - 0));
-
-            pixel.setPixelColor(i, pixel.Color(red, green, blue)); // Set pixel to gradient color
-            pixel.show();                                  // Update the strip
-            // draw tail
-            for (int k = 1; k <= key; k++) {
-                int idx = i - k;
-                if (idx < 0) break;
-
-                float fade = 1.0 - (float)k / (key + 1);
-                uint8_t r = red   * fade;
-                uint8_t g = green * fade;
-                uint8_t b = blue  * fade;
-
-                pixel.setPixelColor(idx, pixel.Color(r, g, b));
-            }
-
-            pixel.show();
-            delay(delayval);
-
-        }
-        //count down the pixels one by one
-        for(int i=key-1; i>=0; i--) {
-        // generate_random_color(&red, &green, &blue);
-            float t = (float)i / (LED_COUNT - 1);
-            red   = (uint8_t)(0   + t * (128 - 0));
-            green = (uint8_t)(255 + t * (0   - 255));
-            blue  = (uint8_t)(0   + t * (128 - 0));
-            pixel.setPixelColor(i, pixel.Color(red, green, blue)); // Set pixel to gradient color
-            pixel.show();                                   // Update the strip
-            delay(delayval/2);                                    // Wait for a bit
-            pixel.setPixelColor(i, pixel.Color(0, 0, 0));   // Turn off pixel
-            pixel.show();
-            delay(delayval/4);
-        }
-}
-
-// Piano key frequencies in Hz (rounded to nearest int)
-// Index 0 = noise
-const int16_t piano_key_freqs[] PROGMEM = {
-    0,     // noise
-    28,    // A0
-    29,    // A#0/Bb0
-    31,    // B0
-    33,    // C1
-    35,    // C#1/Db1
-    37,    // D1
-    39,    // D#1/Eb1
-    41,    // E1
-    44,    // F1
-    46,    // F#1/Gb1
-    49,    // G1
-    52,    // G#1/Ab1
-    55,    // A1
-    58,    // A#1/Bb1
-    62,    // B1
-    65,    // C2
-    69,    // C#2/Db2
-    73,    // D2
-    78,    // D#2/Eb2
-    82,    // E2
-    87,    // F2
-    93,    // F#2/Gb2
-    98,    // G2
-    104,   // G#2/Ab2
-    110,   // A2
-    117,   // A#2/Bb2
-    123,   // B2
-    131,   // C3
-    139,   // C#3/Db3
-    147,   // D3
-    156,   // D#3/Eb3
-    165,   // E3
-    175,   // F3
-    185,   // F#3/Gb3
-    196,   // G3
-    208,   // G#3/Ab3
-    220,   // A3
-    233,   // A#3/Bb3
-    247,   // B3
-    262,   // C4 (Middle C)
-    277,   // C#4/Db4
-    294,   // D4
-    311,   // D#4/Eb4
-    330,   // E4
-    349,   // F4
-    370,   // F#4/Gb4
-    392,   // G4
-    415,   // G#4/Ab4
-    440,   // A4
-    466,   // A#4/Bb4
-    494,   // B4
-    523,   // C5
-    554,   // C#5/Db5
-    587,   // D5
-    622,   // D#5/Eb5
-    659,   // E5
-    698,   // F5
-    740,   // F#5/Gb5
-    784,   // G5
-    831,   // G#5/Ab5
-    880,   // A5
-    932,   // A#5/Bb5
-    988,   // B5
-    1047,  // C6
-    1109,  // C#6/Db6
-    1175,  // D6
-    1245,  // D#6/Eb6
-    1319,  // E6
-    1397,  // F6
-    1480,  // F#6/Gb6
-    1568,  // G6
-    1661,  // G#6/Ab6
-    1760,  // A6
-    1865,  // A#6/Bb6
-    1976,  // B6
-    2093,  // C7
-    2217,  // C#7/Db7
-    2349,  // D7
-    2489,  // D#7/Eb7
-    2637,  // E7
-    2794,  // F7
-    2960,  // F#7/Gb7
-    3136,  // G7
-    3322,  // G#7/Ab7
-    3520,  // A7
-    3729,  // A#7/Bb7
-    3951,  // B7
-    4186   // C8
-};
-
-
-
-int8_t buffer[BUFFER_SIZE];
-int8_t realBuffer[BUFFER_SIZE];
-uint16_t bufferIndex = 0;
-bool bufferFull = false;
-char stringBuffer[100];
-
-ISR(TIMER1_COMPA_vect) {
-  // Start ADC conversion
-  ADCSRA |= (1 << ADSC);
-}
+ISR(TIMER1_COMPA_vect) { ADCSRA |= _BV(ADSC); }   // start one reading
 
 ISR(ADC_vect) {
-  // Read ADC result (10-bit, 0–1023)
-  //uint16_t raw = ADC;
-  //buffer[bufferIndex++] = (int16_t)raw;
-  int16_t raw = (uint16_t) ADCH; // since left adjusted, read high byte only
-  raw = raw - 128; // convert 0-255 to -128 to 127
-  buffer[bufferIndex++] = raw;
-  if (bufferIndex >= BUFFER_SIZE) {
-    bufferIndex = 0;
-    bufferFull = true;
-    // Copy completed frame to realBuffer for processing in loop()
-    //void *memcpy(void *dest, const void *src, size_t n);
-    memcpy(realBuffer, buffer, BUFFER_SIZE * sizeof(int8_t));
-    //memmove(buffer, buffer + OVERLAP, (BUFFER_SIZE-OVERLAP) * sizeof(int8_t));
+  int16_t raw = ADC;
+  if (full) return;
+  if (raw < lowest) lowest = raw;
+  if (raw > highest) highest = raw;
+  total += raw;
+  int16_t v = (raw - baseline) >> shift;
+  buffer[count] = v > 127 ? 127 : v < -127 ? -127 : v;
+  if (++count >= BUFFER_SIZE) { full = true; TIMSK1 = 0; }
+}
 
+static void capture(uint8_t range) {
+  Serial.flush();               // no serial interrupts while sampling
+  uint16_t ticks = RANGES[range].ticks;
+  // ADC clock divider. 13 ADC clocks PLUS about 150 cycles of interrupt code must fit
+  // inside one sample period, or samples are silently dropped and notes read sharp.
+  uint8_t div = ticks > 1900 ? 7 : 5;   // 128 or 32
+  count = 0; full = false; lowest = 1023; highest = 0; total = 0;
+  TCCR1A = 0; TCCR1B = 0; TCNT1 = 0;
+  OCR1A = ticks - 1;
+  TIFR1 = _BV(OCF1A); TIMSK1 = _BV(OCIE1A);
+  ADMUX = _BV(REFS0);           // 5 V reference, input A0
+  ADCSRA = _BV(ADEN) | _BV(ADIF) | _BV(ADIE) | div;
+  TCCR1B = _BV(WGM12) | _BV(CS10);                         // go
+  while (!full) {}
+  TCCR1B = 0;
+}
+
+// Returns a trusted pitch in Hz, or 0. Sets quiet when there is no sound.
+static float listen(bool &quiet) {
+  capture(tracker.range);
+  baseline = total / BUFFER_SIZE;
+  int16_t peak = max(highest - baseline, baseline - lowest);
+  uint8_t next = peak > 250 ? 3 : peak > 125 ? 2 : peak > 62 ? 1 : 0;
+  bool clipped = next > shift;
+  shift = next;
+  quiet = peak < QUIET_PEAK / 2;
+  if (quiet) { tracker.reset(); return 0; }
+  if (clipped) return 0;        // too loud for the old gain: take another frame
+  return tracker.update(detectPitch(buffer, rangeRate(tracker.range)));
+}
+
+// ---- Display -------------------------------------------------------------
+// blue = flat (tighten), green = in tune, red = sharp (loosen)
+static void show(const Note &n) {
+  strip.clear();
+  if (n.key) {
+    float off = fabsf(n.cents);
+    uint32_t c = off <= IN_TUNE_CENTS ? strip.Color(0, 255, 0)
+               : n.cents < 0 ? strip.Color(0, 0, 255) : strip.Color(255, 0, 0);
+#if LED_COUNT >= 12
+    int8_t led = noteLed(n.key), side = n.cents < 0 ? -1 : 1;   // LED 0 = A ... 11 = G#
+    uint8_t extra = off <= IN_TUNE_CENTS ? 0 : off <= 20 ? 1 : 2;
+    for (uint8_t i = 0; i <= extra; i++) {
+      int8_t p = led + side * i;
+      if (p >= 0 && p < 12) strip.setPixelColor(p, i ? (c >> 2) & 0x3F3F3F : c);
+    }
+#else
+    int8_t mid = LED_COUNT / 2;
+    int8_t p = off <= IN_TUNE_CENTS ? mid : mid + (int8_t)lroundf(constrain(n.cents, -50, 50) / 50 * mid);
+    if (off > IN_TUNE_CENTS && p == mid) p += n.cents < 0 ? -1 : 1;
+    strip.setPixelColor(constrain(p, 0, LED_COUNT - 1), c);
+#endif
   }
+  strip.show();
 }
 
+static const char NAMES[12][3] PROGMEM = { "A","A#","B","C","C#","D","D#","E","F","F#","G","G#" };
 
-
-int16_t acf(int8_t * real, int16_t tau) {
-    int16_t res = 0;
-    for(int16_t i = 0; i < WINDOW_SIZE; i++) {
-        res += real[i] * real[i + tau] >> 4;
-    }
-    return res;
+static void report(const Note &n, float hz) {
+  Serial.print((const __FlashStringHelper *)NAMES[noteLed(n.key)]);
+  Serial.print((n.key + 8) / 12);
+  Serial.print(F("  ")); Serial.print(hz, 2);
+  Serial.print(F(" Hz  ")); if (n.cents >= 0) Serial.print('+');
+  Serial.print(n.cents, 1); Serial.println(F(" cents"));
 }
 
-int16_t find_best_tau(int8_t * real) {
-    int16_t best_acf = 0;
-    int16_t best_tau = -1;
-    int16_t acf_0 = acf(real,0);
-    for(int16_t tau = MIN_TAU; tau <= MAX_TAU; tau++) {
-        int16_t current_acf = acf(real, tau);
-        if(current_acf > best_acf) {
-            best_acf = current_acf;
-            best_tau = tau;
-        }
-    }
-    if(2 * best_acf > acf_0) {
-        return best_tau;
-    } else {
-        return -1;
-    }
+static char forced = 'a';
+static bool guitarMode() {
+  while (Serial.available()) {
+    char ch = Serial.read();
+    if (ch == 'g' || ch == 'p' || ch == 'a') forced = ch;
+  }
+  return forced == 'g' || (forced == 'a' && digitalRead(MODE_PIN) == LOW);
 }
-
-
-uint8_t getMainKey(uint16_t keyIndex) {
-    // noise index
-    if (keyIndex == 0) return NOISE;
-
-    switch (keyIndex % 12) {
-        case 1: return A;          // A
-        case 2: return A_SHARP_B_FLAT;  // A#/Bb
-        case 3: return B;          // B
-        case 4: return C;          // C
-        case 5: return C_SHARP_D_FLAT;  // C#/Db
-        case 6: return D;          // D
-        case 7: return D_SHARP_E_FLAT;  // D#/Eb
-        case 8: return E;          // E
-        case 9: return F_T;          // F
-        case 10: return F_SHARP_G_FLAT; // F#/Gb
-        case 11: return G;         // G
-        case 0: return G_SHARP_A_FLAT; // G#/Ab
-
-        default:
-            return NOISE; // unreachable with %12, but safe fallback
-    }
-}
-
-
-int16_t lookupClosestKey(int16_t freq) {
-    int16_t closest_index = 0;
-    int min_diff = 32767; // large initial value
-
-    // loop through all keys (skip index 0 = noise)
-    for (uint16_t i = 1; i < sizeof(piano_key_freqs)/sizeof(piano_key_freqs[0]); i++) {
-      int16_t key_freq = (int16_t) pgm_read_word(&(piano_key_freqs[i]));  
-      int16_t diff = abs(freq - key_freq);
-        if (diff < min_diff) {
-            min_diff = diff;
-            closest_index = i;
-        }
-    }
-
-    // If frequency is below ~20 Hz, treat as noise
-    if (freq < 20) {
-        return 0;
-    }
-
-    return closest_index;
-}
-
 
 void setup() {
   Serial.begin(115200);
-  Serial.println("Starting Audio Frequency Detector...");
-  // --- Configure ADC ---
-  //ADMUX = (1 << REFS0);       // Reference = AVcc, input = ADC0 (A0)
-  ADMUX = (1 << REFS0)    // AVcc as reference
-      | (1 << ADLAR)    // Left adjust result
-      | (0 << MUX0);    // Select ADC0 channel
-  
-  //1.1 reference voltage, 8 bit resolution, ADC0
-  //ADMUX = (1 << REFS1) | (1 << REFS0) | (1 << ADLAR)  | (0 << MUX0); 
-  //ADMUX = (1 << REFS1) | (1 << REFS0)  | (0 << MUX0);
-
-  ADCSRA = (1 << ADEN)        // Enable ADC
-         | (1 << ADIE)        // Enable ADC interrupt
-         | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0); // Prescaler = 128 → 125kHz ADC clock
-
-  // --- Configure Timer1 for SAMPLE_RATE (2048 Hz) ---
-  cli();
-  TCCR1A = 0;
-  TCCR1B = 0;
-  TCNT1  = 0;
-  OCR1A = (16000000 / (8 * SAMPLE_RATE)) - 1; // 975
-  TCCR1B |= (1 << WGM12);   // CTC mode
-  TCCR1B |= (1 << CS11);    // Prescaler = 8
-  TIMSK1 |= (1 << OCIE1A);  // Enable compare interrupt
-  sei();
-
-  DDRB |= (1 << PB0) | (1 << PB1) | (1 << PB2) | (1 << PB3); // Set PB0, PB1, PB2, PB3 as output (for debugging)
-
-    pixel.setBrightness(10); // Set brightness to about 4% (max = 255)
-    pixel.begin();        // Initialize the NeoPixel
-    pixel.show();         // Turn off all pixels at start
-
+  pinMode(MODE_PIN, INPUT_PULLUP);
+  strip.begin();
+  strip.setBrightness(20);
+  strip.show();
+  Serial.println(F("Tuner ready"));
 }
 
 void loop() {
-  //static uint16_t lastFrequency = 0;
-  if (bufferFull) {
-    bufferFull = false;
-    Serial.println("\r\nBUFFER FULL:");
-    
-    int16_t power = 0;
-    for (int i = 0; i < BUFFER_SIZE; i++) { 
-        power += (int16_t)(realBuffer[i] * realBuffer[i]) >> 4;
-    }
-    
-    sprintf(stringBuffer, "Power: %d\n", power);
-    Serial.print(stringBuffer);
-
-
-    int16_t best_freq = SAMPLE_RATE / find_best_tau(realBuffer);
-    int16_t closestKey = lookupClosestKey(best_freq);
-    if(best_freq < 0) {
-        sprintf(stringBuffer, "Power: %d, freq: Noise\n", power);
-        delay(100); // small delay to avoid overwhelming serial output
-
-    } else if(power > 100) {
-        sprintf(stringBuffer, "Power: %d, freq: %d, closest key: %d\n", power, best_freq, closestKey);
-        light_leds(getMainKey(closestKey));
-    } else {
-        sprintf(stringBuffer, "Power: %d, freq: Noise\n", power);
-        delay(100); // small delay to avoid overwhelming serial output
-    }
-    Serial.print(stringBuffer);
-
-    
+  static uint32_t lastHeard = 0;
+  static bool lit = false;
+  bool quiet;
+  float hz = listen(quiet);
+  Note n = noteFor(hz, guitarMode());
+  if (n.key) {
+    lastHeard = millis();
+    lit = true;
+    show(n);
+    report(n, hz);
+  } else if (lit && millis() - lastHeard > HOLD_MS) {
+    lit = false;
+    show(n);                    // clears the strip
   }
 }

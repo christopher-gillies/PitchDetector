@@ -1,93 +1,61 @@
 # PitchDetector
 
-An Arduino Uno project that listens to audio on an analog input, estimates the fundamental pitch using time-domain autocorrelation, works out the nearest piano note, and shows it on a 12-pixel NeoPixel ring with a short "chase" animation. The number of LEDs that light up gives the note's position in the octave.
+A tuner for guitar and piano on an Arduino Uno or Nano (ATmega328P). It listens through a microphone, finds the pitch and shows the note, and how flat or sharp it is, on a 12-LED WS2812 strip.
 
-## Hardware
+## Wiring
 
-| Component | Connection |
+| Part | Connection |
 |---|---|
-| Arduino Uno (ATmega328P, 16 MHz) | — |
-| Audio source (e.g. electret mic with amplifier, biased to ~2.5 V) | `A0` (ADC0) |
-| WS2812 / NeoPixel ring, 12 LEDs | Data → `D6`, plus 5 V and GND |
-| Debug outputs (configured, currently unused) | `D8`–`D11` (PB0–PB3) |
+| Mic amp OUT | R1, R2 low-pass filter, then `A0` |
+| Mic amp VCC / GND | 5 V / GND |
+| WS2812 strip DIN | `D6` (plus 5 V and GND) |
+| Mode (optional) | `D2` to GND = guitar; left open = piano |
 
-The ADC uses AVcc (5 V) as its reference, so the audio signal should sit around mid-rail with a swing of up to ±2.5 V.
-
-## How it works
-
-1. **Sampling (interrupt-driven).** Timer1 runs in CTC mode (prescaler 8) and fires at `SAMPLE_RATE` = 2048 Hz. Each compare-match interrupt starts an ADC conversion. The ADC interrupt reads the left-adjusted 8-bit result (`ADCH`), shifts it to a signed range (−128…127), and stores it in a ring buffer.
-2. **Buffering.** When `BUFFER_SIZE` (`WINDOW_SIZE + MAX_TAU` = 590) samples have been collected, the buffer is copied into `realBuffer` and `bufferFull` is set.
-3. **Signal power.** `loop()` adds up the scaled squared samples. If the result is ≤ 100, the frame counts as silence or noise.
-4. **Pitch estimation.** `find_best_tau()` computes the autocorrelation over a 512-sample window for every lag τ from `MIN_TAU` (8) to `MAX_TAU` (78) and picks the lag with the highest correlation. That peak must be more than half the zero-lag energy, or the frame is rejected as unpitched. Frequency = `SAMPLE_RATE / τ`.
-   - With these settings the detectable range is about **26 Hz – 256 Hz** (roughly A0 to C4), and resolution is coarse at the high end because τ is a whole number.
-5. **Note lookup.** `lookupClosestKey()` searches a PROGMEM table of the 88 piano key frequencies (A0 = index 1 … C8 = index 88) for the closest match. `getMainKey()` reduces that index to a pitch class from 1 to 12.
-6. **Display.** `light_leds(n)` runs a green-to-purple gradient up the ring with a fading tail for *n* pixels, then clears it back down. Brightness is fixed at 10/255.
-
-| LEDs lit | Note |
+| Part | Value |
 |---|---|
-| 1 | A |
-| 2 | A♯/B♭ |
-| 3 | B |
-| 4 | C |
-| 5 | C♯/D♭ |
-| 6 | D |
-| 7 | D♯/E♭ |
-| 8 | E |
-| 9 | F |
-| 10 | F♯/G♭ |
-| 11 | G |
-| 12 | G♯/A♭ |
+| R1, R2 (filter) | 650 Ω, as read on a multimeter |
+| C1, C2 (filter, cylindrical) | 0.22 µF |
+| C3, C4 (power smoothing, orange, marked `104`) | 0.1 µF |
 
-## Serial output
+Together R1, R2, C1 and C2 cut off at about 420 Hz (-3 dB). Higher notes are quieter but still detected.
 
-At 115200 baud, each analysed frame prints something like:
+### Arduino Uno
 
-```
-BUFFER FULL:
-Power: 742
-Power: 742, freq: 110, closest key: 25
-```
+![Arduino Uno schematic](hardware/uno-schematic.png)
 
-Silent or unpitched frames print `freq: Noise`.
+![Arduino Uno breadboard layout](hardware/uno-breadboard.png)
 
-## Building and uploading
+### Arduino Nano
 
-The project uses [PlatformIO](https://platformio.org/) (`env:uno`, `atmelavr`, Arduino framework). The only library dependency, **Adafruit NeoPixel**, is installed automatically.
+![Arduino Nano schematic](hardware/nano-schematic.png)
+
+![Arduino Nano breadboard layout](hardware/nano-breadboard.png)
+
+The breadboard drawings are tidied versions, not exact hole positions from the [build photo](hardware/build-photo.jpg). Resistor stripes are not drawn as a color code.
+
+## Reading the display
+
+LED 1 is A, then A♯, B, C, C♯, D, D♯, E, F, F♯, G, and LED 12 is G♯.
+
+- **Green:** in tune (within 5 cents; 100 cents = one piano key to the next)
+- **Blue:** flat, so tighten. Extra dim LEDs trail toward the lower notes.
+- **Red:** sharp, so loosen. Extra dim LEDs trail toward the higher notes.
+
+At 115200 baud the serial monitor also prints the octave and exact error, e.g. `E2  82.41 Hz  +0.1 cents`. Send `g` for guitar, `p` for piano, or `a` to follow the `D2` pin.
+
+## Range
+
+Designed for A0 to C7 (27.5 to 2093 Hz). Above about C♯7 it gives no reading or the wrong octave. Play one note at a time. It measures against standard equal temperament, not a piano's stretched tuning, so use it to check a piano rather than to tune one professionally.
+
+## Calibration
+
+Many boards' clocks are off by up to about 0.5% (9 cents). Play a true 440 Hz tone; if it reads 442, add `build_flags = -DCLOCK_CAL=0.99548f` (true ÷ displayed) to `platformio.ini`. Do this once per board.
+
+## Build and test
 
 ```sh
-pio run                 # build
-pio run -t upload       # flash the Uno
-pio device monitor      # serial monitor at 115200 baud
+pio run -e uno -t upload    # or -e nano
+./run_tests.sh                          # run before every push
 ```
 
-You can also use the PlatformIO toolbar in VS Code.
-
-## Configuration
-
-These are the main constants in `src/main.cpp`:
-
-| Constant | Default | Purpose |
-|---|---|---|
-| `LED_PIN` | 6 | NeoPixel data pin |
-| `LED_COUNT` | 12 | Number of pixels in the ring |
-| `SAMPLE_RATE` | 2048 | ADC sample rate (Hz); Timer1 `OCR1A` is derived from it |
-| `WINDOW_SIZE` | 512 | Autocorrelation window length (samples) |
-| `MIN_TAU` / `MAX_TAU` | 8 / 78 | Lag search range: sets the max and min detectable frequency |
-| `delayval` | 50 ms | Animation step delay |
-| power threshold | 100 | Minimum frame power before a pitch is reported (in `loop()`) |
-
-To detect higher notes, raise `SAMPLE_RATE` and/or lower `MIN_TAU`. Keep `BUFFER_SIZE` within the Uno's 2 KB of SRAM: the code uses two buffers of that size.
-
-## Project layout
-
-```
-platformio.ini     PlatformIO environment (Uno, Adafruit NeoPixel)
-src/main.cpp       All firmware: sampling ISRs, autocorrelation, note lookup, LED display
-include/, lib/, test/   PlatformIO default folders (empty apart from their READMEs)
-```
-
-## Known limitations
-
-- `acf()` and the power sum add up into `int16_t`, which can overflow on loud input and corrupt the pitch or power result. Using `int32_t` accumulators would avoid this.
-- The ADC ISR copies into `realBuffer` while `loop()` may still be reading it, and `light_leds()` blocks for up to about a second, so frames are skipped and can occasionally be torn.
-- `OVERLAP` is defined but not used; frames do not overlap.
+The firmware test needs simavr: `sudo apt install g++ libsimavr-dev libelf-dev`.
