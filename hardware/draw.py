@@ -304,7 +304,24 @@ def wave():
     s+=T(463,574,'How far the copy was slid, in samples',13,'middle',c=INK2)
     s+=T(30,618,'3. Turn the distance into a frequency',17,w='700',c=INK)+T(30,643,f'{RATE:,.0f} samples per second ÷ {t1:.2f} samples per wave = {RATE/t1:.1f} Hz, which is the note A5 (880 Hz)',15,c=INK)
     return svg(900,662,s)
+def flow():     # one pass of loop() in src/main.cpp
+    s=''; mid=[]
+    def box(x,y,a,b='',f='#f4f7fb'):
+        return R(x-68,y-28,136,56,f,'#111',8)+(T(x,y-3,a,13,'middle','700')+T(x,y+15,b,13,'middle',w='700') if b else T(x,y+5,a,13,'middle','700'))
+    def arrow(p):
+        (a,b),(x,y)=p[-2:]; q=math.atan2(y-b,x-a); h=[(x-9*math.cos(q+k),y-9*math.sin(q+k)) for k in(.45,-.45)]
+        return L(p,r=8)+f'<path d="M{x},{y} L{h[0][0]:.1f},{h[0][1]:.1f} L{h[1][0]:.1f},{h[1][1]:.1f} Z" fill="#111"/>'
+    X=[270,438,606,774,942]; top,bot=76,226; k=(88,151)
+    for x,t in zip(X,(('Record 591','samples'),('Find the','pitch'),('Check the','range'),('Nearest note','and cents'),('Update the','screen'))): s+=box(x,top,*t)
+    for a,b in zip(X,X[1:]): s+=arrow([(a+68,top),(b-68,top)])
+    s+=box(*k,'Read the knob','on A1','#fff4d6')+arrow([(k[0],123),(k[0],top),(202,top)])+arrow([(k[0],179),(k[0],bot),(202,bot)])
+    s+=T(97,64,'fully left',13)+T(97,248,'turned right',13)
+    s+=box(270,bot,'Is the beat','due?','#fff4d6')+box(606,200,'Play the click,','move the block')+box(606,272,'Show the speed','if it changed')
+    s+=arrow([(338,216),(438,216),(438,200),(538,200)])+arrow([(338,236),(438,236),(438,272),(538,272)])+T(452,192,'yes',13)+T(452,292,'no',13)
+    s+=L([(1010,top),(1040,top),(1040,330),(10,330),(10,151)],r=8)+arrow([(10,152),(10,151),(20,151)])+L([(674,200),(1040,200)])+L([(674,272),(1040,272)])
+    s+=T(942,30,'Tuner',15,'middle','700')+T(774,192,'Metronome',15,'middle','700')+T(525,322,'and start again',13,'middle')
+    return svg(1052,348,s)
 import os
 D=os.path.dirname(os.path.abspath(__file__))
 if __name__=='__main__':
-  for f,x in(('uno-breadboard',uno()),('uno-schematic',sch(0)),('nano-breadboard',nano()),('nano-schematic',sch(1)),('finding-the-wavelength',wave())): open(os.path.join(D,f+'.svg'),'w').write(x)
+  for f,x in(('uno-breadboard',uno()),('uno-schematic',sch(0)),('nano-breadboard',nano()),('nano-schematic',sch(1)),('finding-the-wavelength',wave()),('software-flow',flow())): open(os.path.join(D,f+'.svg'),'w').write(x)
