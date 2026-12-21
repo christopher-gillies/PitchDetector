@@ -272,7 +272,39 @@ def sch(nano):
     for yy,a,b in((855,'D4','LRC'),(895,'D3','BCLK'),(935,'D5','DIN')): s+=L([(480,yy),(560,yy)])+T(472,yy+5,a,14,'end')+T(567,yy+5,b,13)
     s+=T(722,868,'+',16,'end','700')+T(722,928,'−',16,'end','700')+L([(730,862),(850,862),(850,880)])+L([(730,922),(850,922),(850,905)])+R(838,878,24,30,'#fff','#111',0,2.2)+f'<path d="M862,878 L890,856 V930 L862,908 Z" fill="#fff" stroke="#111" stroke-width="2.2"/>'+T(905,888,'LS1',16,w='700')+T(905,907,'Speaker, 4–8 Ω',14)
     return svg(1330,1030,s)
+# ---------- how the wavelength is found: the same math as detectPitch() in src/pitch.h, on a made-up note
+RATE=16e6/667   # the fastest sample rate
+def example():  # returns the samples, the score at each lag, and the chosen peak (lag, height)
+    x=[round(62*math.sin(p)+34*math.sin(2*p+.9)+22*math.sin(3*p+2)) for p in(2*math.pi*880*i/RATE for i in range(591))]
+    m=int(sum(x)/591); x=[v-m for v in x]; e=lambda t: sum(v*v for v in x[t:t+512])
+    sc={t:sum(a*b for a,b in zip(x[:512],x[t:]))/math.sqrt(e(0)*e(t)) for t in range(7,80)}
+    pk=[]
+    for t in range(8,79):
+        l,c,r=sc[t-1],sc[t],sc[t+1]
+        if c>l and c>=r: d=.5*(l-r)/(l-2*c+r); pk.append((t+d,c-.25*(l-r)*d))
+    return x,sc,[p for p in pk if p[1]>=.93*max(h for _,h in pk)]
+def wave():
+    x,sc,pk=example(); INK,INK2,AX,A,B='#191919','#666','#d9d9d9','#257de0','#f47230'
+    line=lambda p,c,w=2,dash='': f'<path d="M'+' L'.join(f'{a:.1f},{b:.1f}' for a,b in p)+f'" fill="none" stroke="{c}" stroke-width="{w}" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="{dash}"/>'
+    s=T(30,34,'1. Slide a copy of the sound along itself',17,w='700',c=INK)
+    s+=line([(30,56),(58,56)],A)+T(65,61,'recorded sound',13,c=INK2)+line([(185,56),(213,56)],B,2,'6 4')+T(220,61,'the copy, slid along',13,c=INK2)
+    for k,(lag,t) in enumerate(((14,'Slid by 14 samples: peaks meet dips'),(27,'Slid by 27 samples: they line up'))):
+        X=30+k*440; f=lambda i:X+i*4.2; g=lambda v:150-v*.55
+        s+=line([(X,150),(X+400,150)],AX,1)+line([(f(i),g(x[i])) for i in range(96)],A)+line([(f(i),g(x[i+lag])) for i in range(96)],B,2,'6 4')
+        s+=T(X,240,t,14,w='700',c=INK)+T(X,259,f'Match: {sc[lag]*100:.0f}%'.replace('-','−'),14,c=INK2)
+    s+=T(30,312,'2. Score every distance, and take the first strong peak',17,w='700',c=INK)
+    f=lambda t:80+(t-7)*10.6; g=lambda v:440-v*90; best=max(h for _,h in pk)
+    for v in(-1,0,1): s+=line([(80,g(v)),(846,g(v))],AX,1)+T(72,g(v)+4,f'{v*100}%'.replace('-','−'),12,'end',c=INK2)
+    s+=line([(80,g(.93*best)),(846,g(.93*best))],INK2,1.5,'6 4')+T(846,g(.93*best)+17,'93% of the best match',12,'end',c=INK2)
+    s+=line([(f(t),g(v)) for t,v in sc.items()],A)
+    for i,(t,h) in enumerate(pk): s+=C(f(t),g(h),6 if i==0 else 5,A if i==0 else '#fff','#fff' if i==0 else A,2)
+    (t1,h1),(t2,_)=pk[:2]
+    s+=T(f(t1),g(1)-14,f'First strong peak: {t1:.1f} samples = 1 wave',13,'middle','700',INK)+T(f(t2),g(1)-14,f'{t2:.1f} samples = 2 waves: ignored',13,'middle',c=INK2)
+    for t in range(10,80,10): s+=T(f(t),552,t,12,'middle',c=INK2)
+    s+=T(463,574,'How far the copy was slid, in samples',13,'middle',c=INK2)
+    s+=T(30,618,'3. Turn the distance into a frequency',17,w='700',c=INK)+T(30,643,f'{RATE:,.0f} samples per second ÷ {t1:.2f} samples per wave = {RATE/t1:.1f} Hz, which is the note A5 (880 Hz)',15,c=INK)
+    return svg(900,662,s)
 import os
 D=os.path.dirname(os.path.abspath(__file__))
 if __name__=='__main__':
-  for f,x in(('uno-breadboard',uno()),('uno-schematic',sch(0)),('nano-breadboard',nano()),('nano-schematic',sch(1))): open(os.path.join(D,f+'.svg'),'w').write(x)
+  for f,x in(('uno-breadboard',uno()),('uno-schematic',sch(0)),('nano-breadboard',nano()),('nano-schematic',sch(1)),('finding-the-wavelength',wave())): open(os.path.join(D,f+'.svg'),'w').write(x)

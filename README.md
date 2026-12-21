@@ -18,7 +18,7 @@ A tuner for guitar and piano, and a metronome, on an Arduino Uno or Nano (ATmega
 
 ![Arduino Nano breadboard layout](hardware/nano-breadboard.png)
 
-**Printable step-by-step build sheet:** [`hardware/build-sheet.pdf`](hardware/build-sheet.pdf). Seven pages with a box to tick for every part, wire and check; the last one covers the software. `python3 hardware/build_sheet.py` regenerates it.
+**Printable step-by-step build sheet:** [`hardware/build-sheet.pdf`](hardware/build-sheet.pdf). Eight pages with a box to tick for every part, wire and check; the last two cover the software. `python3 hardware/build_sheet.py` regenerates it.
 
 This compact layout uses two half-size breadboards. The Nano, screen and amp plug straight in, and only the speaker hangs on wires. Five of the screen's pins share rows with the level shifter, so they need no jumpers.
 
@@ -123,15 +123,29 @@ flowchart LR
   V --> K
 ```
 
-**How the tuner finds a note**
+### How the tuner finds a note
 
 1. **Record.** A timer starts each microphone reading at an exact rate. Loud and soft sounds are scaled to fit 8 bits.
-2. **Find the pitch.** The recording is slid along itself, 8 to 78 samples at a time, and scored for how well it matches (autocorrelation). A note repeats once per wave, so the first strong match gives the length of one wave. Frequency = sample rate ÷ that length.
+2. **Find the pitch.** The recording is slid along itself, 8 to 78 samples at a time, and scored for how well it matches (autocorrelation). A note repeats once per wave, so the first strong match gives the length of one wave ([details below](#how-it-finds-the-wavelength)).
 3. **Check the range.** Low notes need slow sampling and high notes fast sampling, so there are five rates from 2,048 to 23,988 samples per second. It starts at the fastest and steps down until the note fits, then stays there.
 4. **Name the note.** The frequency is turned into the nearest piano key, or the nearest of the six guitar strings, and an error in cents.
 5. **Show it.** Only the parts of the screen that changed are redrawn. The reading also goes out over USB serial.
 
-**How the metronome keeps time**
+### How it finds the wavelength
+
+A steady note is one wave repeated over and over. If you know how long one wave lasts, you know the frequency.
+
+![Worked example for the note A5: sliding the sound, scoring each distance, and the resulting frequency](hardware/finding-the-wavelength.svg)
+
+1. **Slide.** Take 512 samples of the recording and compare them with the samples a little later: 8 later, then 9, and so on up to 78.
+2. **Score.** At each distance, multiply the two sets sample by sample and add up the results. Where they rise and fall together, the total is large and positive; where one rises as the other falls, it is negative. Dividing by the loudness of both sets makes a perfect match 100% for loud and soft notes alike.
+3. **Take the first strong peak.** The sound also matches after 2 waves, 3 waves and so on. Picking the highest peak could therefore land an octave or more too low. The program takes the first peak that reaches 93% of the best one. If the best is under 80%, there is no clear note and it shows nothing.
+4. **Measure between samples.** One wave is rarely a whole number of samples. A parabola through the peak and its two neighbors finds the true top. In the example, 27 samples alone would read 888 Hz, 17 cents sharp. The parabola gives 27.26 samples, which is 880.1 Hz.
+5. **Divide.** Frequency = samples per second ÷ samples in one wave.
+
+One wave has to be 8 to 78 samples long to be found. That is why low notes need slower sampling, and why there are five rates. The code is `detectPitch()` in `src/pitch.h`.
+
+### How the metronome keeps time
 
 - Timer1 counts in 64 µs steps. Each beat is timed from when the last one was due, so small delays never add up.
 - The ATmega328P has no I2S output for the amp, so Timer2 makes the steady bit clock on `D3` while the program sets the data on `D5` and `D4`. Interrupts are off for the 41 ms this takes.

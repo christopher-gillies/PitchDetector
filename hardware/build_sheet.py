@@ -121,7 +121,7 @@ sch = draw.sch(1)
 PAGES = []
 PAGES.append(('Tuner and metronome: build sheet',
  'Arduino Nano on two half-size breadboards. Work through the pages in order and tick each box as you go. '
- 'Page 1: parts. 2: board 1. 3: board 2. 4: joining the boards. 5: checks with a meter. 6: screen, speaker and first run. 7: software.',
+ 'Page 1: parts. 2: board 1. 3: board 2. 4: joining the boards. 5: checks with a meter. 6: screen, speaker and first run. 7 and 8: software.',
  f'<div class="sch">{sch}</div><h2>Step 1. Gather the parts</h2><div class="two"><div>' + table(('Part', 'Details'), [
     ('Arduino Nano', 'Header pins fitted; 5 V, ATmega328P'),
     ('Breadboards', '2 half-size, 30 rows each'),
@@ -238,7 +238,7 @@ PAGES.append(('Software: overview, build and upload',
  + '<h2>How it works</h2><p>The program reads the knob, does one pass of the tuner or the metronome, and starts again.</p>'
  + '<p class="lab"><b>Tuner</b> (knob fully left)</p>' + FLOW('Record 591 samples from the microphone', 'Find how long one wave is', 'Check it fits the sampling speed', 'Name the note, work out cents', 'Update the screen')
  + '<p class="lab"><b>Metronome</b> (knob turned right)</p>' + FLOW('Turn the knob position into a speed', 'Wait until the beat is due', 'Send the click to the amp', 'Move the block on the screen')
- + '<ul><li><b>Finding the pitch:</b> the recording is slid along itself until it matches. That distance is one wave. Frequency = sample rate ÷ wave length in samples.</li>'
+ + '<ul><li><b>Finding the pitch:</b> the recording is slid along itself until it matches. That distance is one wave. Page 8 explains it.</li>'
    '<li><b>Low and high notes:</b> there are five sampling speeds. It starts at the fastest and steps down until the note fits.</li>'
    '<li><b>Steady beat:</b> each beat is timed from when the last one was due, so small delays never add up.</li></ul>'
  + '<div class="two"><div><h2>Files</h2><table class="n">' + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in [
@@ -253,6 +253,16 @@ PAGES.append(('Software: overview, build and upload',
     ('-DTFT_TAB=INITR_GREENTAB', 'If there are stray pixels at the screen’s edges'),
     ('-DTFT_ROTATION=3', 'If the picture is upside down'),
     ('-DCLOCK_CAL=0.99548f', 'If a true 440 Hz tone reads 442: true ÷ displayed')]) + '</table>'))
+
+PAGES.append(('Software: how it finds the wavelength',
+ 'A steady note is one wave repeated over and over. If you know how long one wave lasts, you know the frequency. This is a worked example for the note A5.',
+ '<div class="wide">' + draw.wave() + '</div><ul>' + ''.join(f'<li><b>{a}</b> {b}</li>' for a, b in [
+    ('Slide.', 'Take 512 samples of the recording and compare them with the samples a little later: 8 later, then 9, and so on up to 78.'),
+    ('Score.', 'Multiply the two sets sample by sample and add up the results. Where they rise and fall together, the total is large; where one rises as the other falls, it is negative. Dividing by the loudness makes a perfect match 100% for loud and soft notes alike.'),
+    ('Take the first strong peak.', 'The sound also matches after 2 waves, 3 waves and so on, so picking the highest peak could land an octave or more too low. The program takes the first peak that reaches 93% of the best one. If the best is under 80%, there is no clear note.'),
+    ('Measure between samples.', 'One wave is rarely a whole number of samples. A parabola through the peak and its two neighbors finds the true top. Here, 27 samples alone would read 888 Hz, 17 cents sharp. The parabola gives 27.26 samples: 880.1 Hz.'),
+    ('Five sampling speeds.', 'One wave has to be 8 to 78 samples long to be found, so low notes need slower sampling.')])
+ + '</ul><p class="lab">The code is <code>detectPitch()</code> in <code>src/pitch.h</code>.</p>'))
 
 CSS = '''@page{size:Letter;margin:0}*{box-sizing:border-box}body{margin:0;font:8.6pt/1.22 "Liberation Sans",Arial,sans-serif;color:#000;-webkit-print-color-adjust:exact}
 section{width:8.5in;height:11in;padding:.5in;position:relative;break-after:page;overflow:hidden}section:last-child{break-after:auto}
