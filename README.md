@@ -176,7 +176,7 @@ pio device monitor              # watch the readings; Ctrl+C to stop
 |---|---|---|
 | File | `sim/host_test.cpp` | `sim/firmware_test.c` |
 | Runs | The real `pitch.h`, on your computer | The real compiled program, on a simulated ATmega328P ([simavr](https://github.com/buserror/simavr)) |
-| Good for | Accuracy over thousands of notes | Timing, screen, knob, sound and memory |
+| Good for | Accuracy over thousands of notes, with and without noise | Timing, screen, knob, sound and memory |
 
 **1. Desktop test.** It invents notes with overtones, fading, noise and the effect of the R1, R2, C1, C2 filter, and turns them into the readings the Arduino would see. It plays 1,800 guitar notes, 8,800 piano notes (100 per key) and 1,800 frames of noise.
 
@@ -189,17 +189,35 @@ pio device monitor              # watch the readings; Ctrl+C to stop
 
 Notes above C7 are reported but not required to pass.
 
+It then repeats the guitar and piano notes with realistic noise: pink room noise, 60 Hz mains hum, the thump of each pluck or hammer, and other guitar strings ringing along.
+
+- **Three rooms:** quiet (40 dB), people talking (60 dB) and noisy (70 dB), at normal and loud volume. At least 95% must be right, with 95% of errors under 10 cents. For normal volume in the noisy room, only wrong notes count. No room may give more than 2% wrong notes.
+- **Quieter and quieter notes:** from 24 dB above the noise to 6 dB below it. At least 95% must be right down to 18 dB, and at most 5% wrong down to 0 dB, where note and noise are equally strong.
+
+The room levels are estimates for a MAX4466 microphone board at its highest gain.
+
 **2. Simulated chip.** The test plays the part of everything wired to the chip:
 
 - **Microphone:** feeds 13 notes from A0 to C7 into `A0`. Each must be named correctly and be within 5 cents.
+- **Noise:** plays six of the notes again, more quietly, with the sound of people talking. Each must be within 10 cents, and no note may appear when nobody is playing.
 - **Screen:** rebuilds the picture from the bytes sent and checks that nothing is drawn outside it. The example screens at the top of this page were made this way.
 - **Knob:** turns `A1` to five positions and checks the speed, including that a tiny movement does not change it.
 - **Speaker amp:** decodes the sound data. Beats must be within 2 ms, the click must be about 1,008 Hz, and no bits may be lost or late.
 - **Memory:** reports how close the stack comes to the variables.
 
-It tests the Uno and Nano builds, tuner and metronome, as four jobs at once, in about a minute.
+It tests the Uno and Nano builds in six jobs, as many at once as your computer has processors. Both tests together take two to three minutes.
 
-**What it cannot check:** your wiring, voltages, the level shifter, the real microphone and room noise, how loud the speaker is, or your board's clock error (see [Calibration](#calibration)). Use the meter checks in the build sheet for the wiring.
+### Performance report: noise and volume
+
+[`sim/performance-report.pdf`](sim/performance-report.pdf) shows how accuracy changes with background noise and note volume. In short, a note must be about 18 dB (8 times) stronger than the noise to be read reliably. Below that, the tuner usually shows nothing instead of a wrong note. Very soft notes are the weak spot.
+
+![Share of notes read correctly, not shown, or wrong, as notes get quieter compared with the noise](sim/performance-volume.svg)
+
+![Typical and 95% error in cents, as notes get quieter compared with the noise](sim/performance-error.svg)
+
+`python3 sim/performance_report.py` runs it again and rewrites the report.
+
+**What the simulations cannot check:** your wiring, voltages, the level shifter, the real microphone and room noise, how loud the speaker is, or your board's clock error (see [Calibration](#calibration)). Use the meter checks in the build sheet for the wiring.
 
 ```sh
 sudo apt install g++ libsimavr-dev libelf-dev   # once

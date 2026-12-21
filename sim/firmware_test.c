@@ -11,7 +11,7 @@
  * All times come from the simulated chip's own clock (16 million cycles = 1 second), so the speed
  * of your computer does not affect the results.
  *
- * Usage: firmware_test firmware.elf [all|tuner|metronome] [folder]     (folder: save each screen as a .ppm picture) */
+ * Usage: firmware_test firmware.elf [all|tuner|noise|metronome] [folder]     (folder: save each screen as a .ppm picture) */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,13 +28,28 @@ static avr_t *avr; static double freq, amp; static char line[128]; static int le
 static int bpm_; static double got, cents; static char name[8]; static int have; static avr_cycle_count_t start, when;
 static unsigned minsp = 0xffff;
 static double knob = 5000;        /* mV on A1. 5000 = fully left = tuner */
+/* Background sound for the noise part, like people talking at 60 dB: pink noise of 15 mV (3 ADC steps) and mains hum.
+ * host_test.cpp explains the numbers. */
+#define PARTIALS 48
+static int noisy; static double pf[PARTIALS], pa[PARTIALS], pp[PARTIALS];
+static void make_noise(void) {
+  double sq = 0;
+  for (int k = 0; k < PARTIALS; k++) { pf[k] = 6.28318530718 * 30 * pow(8000 / 30., (k + rand() / (RAND_MAX + 1.)) / PARTIALS); pp[k] = rand() % 628 / 100.;
+    double x = pf[k] * FILTER_RC; pa[k] = 1 / sqrt(pow(1-x*x,2) + 9*x*x); sq += pa[k] * pa[k] / 2; }
+  for (int k = 0; k < PARTIALS; k++) pa[k] *= 15 / sqrt(sq);
+}
+static double noise(double t) {
+  double v = 0, h = 6.28318530718 * 60 * t; if (!noisy) return 0;
+  for (int k = 0; k < PARTIALS; k++) v += pa[k] * sin(pf[k] * t + pp[k]);
+  return v + 6 * (sin(h) + .5 * sin(2*h + 1) + .3 * sin(3*h + 2));
+}
 /* The chip is taking a reading: give it the voltages, in mV, at this moment. The tone has six
  * overtones, passed through the RC filter, plus a small offset and noise. */
 static void on_adc(struct avr_irq_t *i, uint32_t v, void *p) {
   double t = avr->cycle / 16e6, s = 0, sum = 0;
   for (int h = 1; h <= 6; h++) { double x = 6.28318530718*freq*h*FILTER_RC, g = pow(.6, h-1)/sqrt(pow(1-x*x,2)+9*x*x);
     s += g*sin(6.28318530718*freq*h*t + h); sum += pow(.6, h-1); }
-  avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_ADC_GETIRQ, ADC_IRQ_ADC0), (uint32_t)(2500 + 30 + amp*s/sum + (rand()%11-5)));
+  avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_ADC_GETIRQ, ADC_IRQ_ADC0), (uint32_t)(2500 + 30 + amp*s/sum + noise(t) + (rand()%11-5)));
   avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_ADC_GETIRQ, ADC_IRQ_ADC1), (uint32_t)knob);
 }
 /* ---- ST7735 screen: D9 (PORTB bit 1) low = command, high = data */
@@ -122,14 +137,17 @@ static int run(double seconds) {
   return 0;
 }
 int main(int ac, char **av) {
-  if (ac < 2) { puts("usage: firmware_test firmware.elf [all|tuner|metronome] [folder]"); return 2; }
-  const char *part = ac > 2 ? av[2] : "all"; int tuner = strcmp(part, "metronome"), metro = strcmp(part, "tuner"); setvbuf(stdout, 0, _IOLBF, 0);
+  if (ac < 2) { puts("usage: firmware_test firmware.elf [all|tuner|noise|metronome] [folder]"); return 2; }
+  const char *part = ac > 2 ? av[2] : "all"; int all = !strcmp(part, "all"), tuner = all || !strcmp(part, "tuner"), metro = all || !strcmp(part, "metronome"), noise_part = all || !strcmp(part, "noise"); setvbuf(stdout, 0, _IOLBF, 0);
   /* Notes to play: name, true pitch, guitar or piano, and how far out of tune. The chip restarts for each. */
   struct { const char *n; double f; char mode; double cents; } T[] = {
     {"E2",82.41,'g',0},{"A2",110,'g',-30},{"D3",146.83,'g',12},{"G3",196,'g',0},{"B3",246.94,'g',-8},{"E4",329.63,'g',25},
     {"A0",27.5,'p',0},{"C2",65.41,'p',10},{"C4",261.63,'p',0},{"A4",440,'p',-15},{"C5",523.25,'p',0},{"C6",1046.5,'p',8},{"C7",2093,'p',0} };
-  int bad = 0; avr_global_logger_set(quiet);
-  for (unsigned k = tuner ? 0 : sizeof T/sizeof *T - 1; k < sizeof T/sizeof *T; k++) {   /* metronome only: just the last one, to start up */
+  int bad = 0; avr_global_logger_set(quiet); make_noise();
+  for (noisy = noise_part; noisy >= 0; noisy--) {      /* first with background noise, then without */
+  if (!noisy && !tuner && !metro) break;
+  for (unsigned k = noisy || tuner ? 0 : sizeof T/sizeof *T - 1; k < sizeof T/sizeof *T; k++) {   /* metronome only: just the last one, to start up */
+    if (noisy && !strchr("\1\3\6\7\11\15", k + 1)) continue;                 /* E2 D3 E4 A0 C4 C7 */
     elf_firmware_t fw; memset(&fw, 0, sizeof fw);
     if (elf_read_firmware(av[1], &fw)) { puts("cannot read firmware"); return 2; }
     avr = avr_make_mcu_by_name("atmega328p"); avr_init(avr); avr->log = LOG_NONE; avr->frequency = 16000000;
@@ -142,15 +160,20 @@ int main(int ac, char **av) {
     /* hold D2 low for guitar; a plain pin signal would be overridden by the chip's own pull-up */
     avr_ioport_external_t d2 = { .name = 'D', .mask = 4, .value = T[k].mode == 'g' ? 0 : 4 };
     avr_ioctl(avr, AVR_IOCTL_IOPORT_SET_EXTERNAL('D'), &d2);
-    freq = T[k].f*pow(2, T[k].cents/1200); amp = 900; have = 0; len = 0; start = avr->cycle;
+    freq = T[k].f*pow(2, T[k].cents/1200); amp = noisy ? 500 : 900; have = 0; len = 0; start = avr->cycle;
     int crash = run(4); double err = have ? 1200*log2(got/freq) : 999;
-    int ok = !crash && have && !strcmp(name, T[k].n) && fabs(err) < 5 && fabs(cents - T[k].cents) < 5;
+    int ok = !crash && have && !strcmp(name, T[k].n) && fabs(err) < (noisy ? 10 : 5) && fabs(cents - T[k].cents) < (noisy ? 10 : 5);
     int drawn = pixels >= SW * SH && !outside && lit() > 1000; ok = ok && drawn;
     if (ac > 3) save(av[3], T[k].n);
     if (!drawn) printf("  Screen problem: %ld pixels sent, %ld out of bounds, %d lit\n", pixels, outside, lit());
-    printf("  %s %s %-3s played %8.2f Hz (%+.0f cents)  read %-3s %8.2f Hz %+.1f cents  after %.2f s%s\n", ok?"PASS":"FAIL", T[k].mode=='g'?"guitar":"piano ",
+    printf("  %s%s %s %-3s played %8.2f Hz (%+.0f cents)  read %-3s %8.2f Hz %+.1f cents  after %.2f s%s\n", ok?"PASS":"FAIL", noisy?" in noise,":"", T[k].mode=='g'?"guitar":"piano ",
       T[k].n, freq, T[k].cents, have?name:"-", got, cents, have?(when-start)/16e6:0., crash?"  CRASHED":""); bad += !ok; got = cents = 0;
   }
+  if (noisy) {                                          /* nobody playing: it must not invent a note */
+    amp = 0; have = 0; run(.5); have = 0; run(4); bad += have;
+    printf("  %s in noise, nobody playing for 4 s: %s\n", have ? "FAIL" : "PASS", have ? name : "no note shown");
+  } }
+  noisy = 0;
   /* Same run, no restart: let C7 fade, then play A4. Old pixels must not be left behind. */
   if (tuner) {
   amp = 0; have = 0; run(3); if (ac > 3) save(av[3], "faded");
