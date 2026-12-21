@@ -18,7 +18,10 @@ A tuner for guitar and piano, and a metronome, on an Arduino Uno or Nano (ATmega
 
 ![Arduino Nano breadboard layout](hardware/nano-breadboard.png)
 
-The Nano layout needs a full-size (63-row) breadboard. On many of these the power rails are split halfway: join the halves with jumpers.
+This compact layout uses two half-size breadboards. The Nano, screen and amp plug straight in, and only the speaker hangs on wires. Five of the screen's pins share rows with the level shifter, so they need no jumpers.
+
+- **On board 2 the + rail carries 3.3 V.** Never join it to a 5 V rail.
+- **Level shifter input A8 (pin 9) must go to 3.3 V here, not GND.** Its output shares a row with the screen's VCC, so grounding A8 would be a short circuit.
 
 The breadboard drawings are tidied versions, not exact hole positions from the [build photo](hardware/build-photo.jpg), which shows the earlier build without the screen. Resistor stripes are not drawn as a color code.
 
@@ -52,6 +55,8 @@ Together R1, R2, C1 and C2 cut off at about 420 Hz (-3 dB). Higher notes are qui
 
 The screen needs 3.3 V signals. The 74LVC245 runs on 3.3 V and accepts the Arduino's 5 V signals.
 
+For the Uno:
+
 | Arduino | 74LVC245 in | 74LVC245 out | Screen pin |
 |---|---|---|---|
 | `D13` | A1 (pin 2) | B1 (pin 18) | SCL |
@@ -59,8 +64,10 @@ The screen needs 3.3 V signals. The 74LVC245 runs on 3.3 V and accepts the Ardui
 | `D8` | A3 (pin 4) | B3 (pin 16) | RESET |
 | `D9` | A4 (pin 5) | B4 (pin 15) | A0 |
 
+The compact Nano layout swaps the last two: `D9` goes to A3 (B3 to screen A0) and `D8` goes to A4 (B4 to screen RESET). The code is the same.
+
 - **3.3 V:** screen VCC, and 74LVC245 VCC (pin 20) and DIR (pin 1). **Never connect either VCC to 5 V.**
-- **GND:** screen GND, CS and LED-, and 74LVC245 GND (pin 10), OE (pin 19) and the unused inputs A5 to A8 (pins 6 to 9).
+- **GND:** screen GND, CS and LED-, and 74LVC245 GND (pin 10), OE (pin 19) and the unused inputs A5 to A8 (pins 6 to 9). Compact Nano layout: A8 goes to 3.3 V instead.
 - **Backlight:** 5 V through R3 to LED+.
 - Leave `D10` and the SD card pins (SD_CS, MOSI, MISO, SCK) unconnected.
 

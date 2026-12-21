@@ -22,12 +22,14 @@ def W(p,c): return L(p,c,5,14,True)+C(*p[0],4.5,c,'#fff')+C(*p[-1],4.5,c,'#fff')
 def svg(w,h,b): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">{R(0,0,w,h,"#fff")}{b}</svg>'
 # ---------- breadboard
 BX,BY=150,190
-N=30   # breadboard rows; the Nano needs a full-size board (63)
-col={'L+':BX+20,'L-':BX+20+P}
-for i,c in enumerate('abcde'): col[c]=BX+100+i*P
-for i,c in enumerate('fghij'): col[c]=BX+100+(4+3+i)*P
-col['R+']=col['j']+58; col['R-']=col['R+']+P
-BR=col['R-']+20
+N=30   # breadboard rows
+def place(x):   # move the "current" breadboard to x
+    global BX,BR,col
+    BX=x; col={'L+':BX+20,'L-':BX+20+P}
+    for i,c in enumerate('abcde'): col[c]=BX+100+i*P
+    for i,c in enumerate('fghij'): col[c]=BX+100+(4+3+i)*P
+    col['R+']=col['j']+58; col['R-']=col['R+']+P; BR=col['R-']+20
+place(BX)
 def H(c,r): return (col[c],BY+r*P-(9 if c[0] in 'LR' else 0))
 def board():
     RAIL=[r for g in range((N+3)//6) for r in range(2+6*g,7+6*g) if r<=N]
@@ -58,16 +60,16 @@ def cap(row,railrow,n):
     return s+T(cx+34,y+20,'+',15,'middle','700',RED)+T(cx-6,y+31,'0.22 µF',13,'middle','700')
 def disc(k,row,n):
     (x,y),(u,v)=H(k+'+',row),H(k+'-',row); m=(x+u)/2
-    return L([(x,y),(u,y)],'#777',2.5)+C(x,y,3.5,'#555')+C(u,v,3.5,'#555')+f'<ellipse cx="{m}" cy="{y}" rx="14" ry="7.5" fill="#e0672f" stroke="#8f3a12" stroke-width="1.5"/>'+(tag(BX-90,y+4,n) if k=='L' else tag(m-64,y+1.5*P,n) if N==30 else tag(BR+84,y+4,n))
+    return L([(x,y),(u,y)],'#777',2.5)+C(x,y,3.5,'#555')+C(u,v,3.5,'#555')+f'<ellipse cx="{m}" cy="{y}" rx="14" ry="7.5" fill="#e0672f" stroke="#8f3a12" stroke-width="1.5"/>'+(tag(BX-90,y+4,n) if k=='L' else tag(m-64,y+1.5*P,n))
 def mic():
     x,y=H('e',26); s=R(x-10,y-4,150,5.6*P,'#a3246f','#6d1549',5)
     s+=C(x+92,y+58,33,'#c9c9c9','#666')+C(x+92,y+58,27,'#333')
     for r,n in((28,'OUT'),(29,'GND'),(30,'VCC')): a,b=H('e',r); s+=C(a,b,5,'#ddd','#555')+T(a+10,b+4,n,11,w='700',c='#fff')
     return s+T(x+66,y+13,'MIC AMP',11,'middle','700','#fff')
-def front():
+def front(light=True):
     s=W([H('L-',28),(col['L-']+30,H('L-',28)[1]),(col['L-']+30,H('a',29)[1]),H('a',29)],BLK)
     s+=W([H('L+',30),(col['L+'],BY+31*P+4),(col['a']-P,BY+31*P+4),(col['a']-P,H('a',30)[1]),H('a',30)],RED)
-    s+=cap(16,16,'C2')+cap(22,22,'C1')+disc('L',5,'C3 0.1 µF')+pot()+disc('R',30 if N==30 else 27,'C4 0.1 µF')+backlight()
+    s+=cap(16,16,'C2')+cap(22,22,'C1')+disc('L',5,'C3 0.1 µF')+pot()+disc('R',30,'C4 0.1 µF')+(backlight() if light else '')
     s+=res(H('d',28),H('d',22),'R1 650 Ω',col['d']-88,BY+25*P)+res(H('e',22),H('e',16),'R2 650 Ω',col['e']-118,BY+19*P)
     return s
 def jumpers():
@@ -101,29 +103,30 @@ def pot():     # legs in column g, rows 22 to 24
     return s+tag(x-8,y+50,'Knob 10 kΩ')
 AMP=['LRC','BCLK','DIN','GAIN','SD','GND','VIN']
 AMPSIG=[('LRC','4',LIM),('BCLK','3',SLT),('DIN','5',GRY)]
-def amp(x,y,side):   # pins at x going down; board extends to side -1 (left) or 1 (right); returns pins
+def amp(x,y,side,k=20):   # pins at x going down; board extends to side -1 (left) or 1 (right); returns pins
     w=170; l=x-10 if side>0 else x-w+10
-    s=R(l,y-22,w,164,'#3b2466','#221340',8); P={}
+    s=R(l,y-22,w,7*k+24,'#3b2466','#221340',8); P={}
     for i,n in enumerate(AMP):
-        used=n not in('GAIN','SD'); s+=C(x,y+i*20,5,'#e0b040' if used else '#8a8f96')+T(x+11*side,y+i*20+4,n,11,'start' if side>0 else 'end',c='#fff' if used else '#a99cc4',w='700' if used else '400'); P[n]=(x,y+i*20)
+        used=n not in('GAIN','SD'); s+=C(x,y+i*k,5,'#e0b040' if used else '#8a8f96')+T(x+11*side,y+i*k+4,n,11,'start' if side>0 else 'end',c='#fff' if used else '#a99cc4',w='700' if used else '400'); P[n]=(x,y+i*k)
     cx=l+w/2+side*6; s+=T(cx,y+36,'MAX98357A',12,'middle','700','#fff')+T(cx,y+52,'I2S amp',12,'middle',c='#fff')
     e=x+side*(w-32); s+=R(e-14,y+30,34,62,'#2f9e4f','#1b6430',3)+C(e+3,y+46,7,'#ccc','#666')+C(e+3,y+76,7,'#ccc','#666')+T(e-19*side,y+81,'+' if side<0 else '+',15,'middle','700','#fff')+T(e-19*side,y+50,'−',15,'middle','700','#fff')
     q=x+side*(w+80); s+=L([(e+3,y+76),(q,y+76)],RED,4)+L([(e+3,y+46),(q,y+46)],BLK,4)
     s+=R(q-46,y+4,92,114,'#1a1a1a','#000',6)+C(q,y+61,38,'#333','#555')+C(q,y+61,22,'#c4c8cc','#888')+T(q,y+137,'Speaker, 4–8 Ω',13,'middle','700')
     return s,P
 PINS=['LED−','LED+','SD_CS','MOSI','MISO','SCK','CS','SCL','SDA','A0','RESET','NC','NC','NC','VCC','GND']
-def tft(x,y):   # front view, pins on the left; returns pin positions
-    s=R(x-14,y-22,400,344,'#1c5a9c','#0f3d6e',12)
-    for cx,cy in((x+370,y-8),(x+370,y+308)): s+=C(cx,cy,8,'#fff','#0f3d6e')
+def tft(x,y,k=20):   # k: pin spacing in the drawing
+      # front view, pins on the left; returns pin positions
+    s=R(x-14,y-22,400,16*k+24,'#1c5a9c','#0f3d6e',12)
+    for cx,cy in((x+370,y-8),(x+370,y+16*k-12)): s+=C(cx,cy,8,'#fff','#0f3d6e')
     for i,n in enumerate(PINS):
         used=n in('LED−','LED+','CS','SCL','SDA','A0','RESET','VCC','GND')
-        s+=C(x,y+i*20,5,'#e0b040' if used else '#8a8f96')+T(x+11,y+i*20+4,n,11,c='#fff' if used else '#9dbbd8',w='700' if used else '400')
+        s+=C(x,y+i*k,5,'#e0b040' if used else '#8a8f96')+T(x+11,y+i*k+4,n,11,c='#fff' if used else '#9dbbd8',w='700' if used else '400')
     a,b=x+72,y+26; s+=R(a,b,288,230,'#0b0b0b','#eee',3,5)
     s+=T(a+18,b+92,'A',92,w='700',c='#4dbeff')+T(a+84,b+92,'2',40,w='700',c='#4dbeff')+T(a+268,b+44,'108.11',32,'end','700','#fff')+T(a+268,b+66,'goal 110.00 Hz',14,'end',c='#999')+T(a+268,b+98,'−30 cents',22,'end','700','#4dbeff')
     s+=L([(a+24,b+142),(a+264,b+142)],'#888',2)+R(a+132,b+138,24,7,'#00e040')+R(a+69,b+112,7,24,'#4dbeff')+T(a+144,b+186,'TUNE UP',30,'middle','700','#4dbeff')+T(a+144,b+214,'Guitar strings: E2 A2 D3 G3 B3 E4',12,'middle',c='#999')
     s+=T(x+216,y+288,'1.8" SPI screen, 128x160 (front view)',14,'middle','700','#fff')
     P={}
-    for i,n in enumerate(PINS): P.setdefault(n,(x,y+i*20))
+    for i,n in enumerate(PINS): P.setdefault(n,(x,y+i*k))
     return s,P
 def screen(Q,r0,gr):    # gr: ground rail rows for LED-, CS, GND
     s=''
@@ -137,7 +140,7 @@ def screen(Q,r0,gr):    # gr: ground rail rows for LED-, CS, GND
 NOTE='The 74LVC245 runs on 3.3 V and turns the 5 V signals into 3.3 V. Screen VCC is 3.3 V, never 5 V. R3 feeds the backlight. C5 is 0.1 µF.'
 NOTE2='The amp takes 5 V and 5 V signals directly. Knob fully left = tuner. If it works backwards, swap its red and black wires.'
 def uno():
-    global N; N=30
+    place(150)
     ux,uy=BR+350,BY+345; UW,UH=300,430
     s=T(35,42,'Arduino Uno: breadboard layout',24,w='700')+board()+mic()+jumpers()
     g,Q=tft(BR+330,BY-20); s+=g
@@ -176,34 +179,56 @@ def legend(x,y):
     s=''
     for n,c in(('5 V',RED),('3.3 V',ORG),('Ground',BLK),('Audio',YEL),('A0 / DC',PUR),('SDA',GRN),('SCL',BLU),('RESET',CYN),('Backlight',PNK),('LRC',LIM),('BCLK',SLT),('DIN',GRY),('Knob',BRN)): s+=L([(x,y),(x+26,y)],c,5)+T(x+34,y+5,n,14); x+=60+len(n)*8.5
     return s
-def nano():
-    global N; N=63; R0=36
-    s=T(35,42,'Arduino Nano: breadboard layout (full-size breadboard)',24,w='700')+board()+mic()+jumpers()
+def nano():     # two half-size boards; the screen and amp plug straight in
+    place(150)
+    s=T(35,42,'Arduino Nano: compact layout on two half-size breadboards',24,w='700')+board()+mic()
     x0,y0=H('d',1);x1,y1=H('h',15)
     s+=R(x0-11,y0-14,x1-x0+22,y1-y0+28,'#0f6f9a','#084a68',5)+R((x0+x1)/2-24,y0-30,48,42,'#c8c8c8','#777',3)+T((x0+x1)/2,y0-4,'USB',12,'middle','700')
     s+=R((x0+x1)/2-20,y0+120,40,40,'#222',r=3)+T((x0+x1)/2,y0+90,'NANO',15,'middle','700','#fff')
     lf=['D13','3V3','REF','A0','A1','A2','A3','A4','A5','A6','A7','5V','RST','GND','VIN'];rt=['D12','D11','D10','D9','D8','D7','D6','D5','D4','D3','D2','GND','RST','RX0','TX1']
     for i in range(15):
         a=H('d',i+1);b=H('h',i+1)
-        s+=C(*a,4.5,'#e0b040')+C(*b,4.5,'#e0b040')+T(a[0]+8,a[1]+4,lf[i],10,c='#fff',w='700' if lf[i] in('D13','3V3','A0','A1','5V','GND') else '400')+T(b[0]-8,b[1]+4,rt[i],10,'end',c='#fff',w='700' if rt[i] in('D11','D9','D8','D5','D4','D3') else '400')
-    s+=front()
+        s+=C(*a,4.5,'#e0b040')+C(*b,4.5,'#e0b040')+T(a[0]+8,a[1]+4,lf[i],10,c='#fff',w='700' if lf[i] in('D13','3V3','A0','A1','5V','GND') else '400')+T(b[0]-8,b[1]+4,rt[i],10,'end',c='#fff',w='700' if rt[i] in('D11','D9','D8','D5','D4','D3','GND') else '400')
+    s+=front(False)
     a,b=H('b',16),H('b',4);m=a[0]+P/2; s+=W([a,(m,a[1]-14),(m,b[1]+14),b],YEL)
-    q,z=H('a',12),H('L+',12); s+=W([q,(col['a']-34,q[1]),(col['a']-34,z[1]),z],RED)
-    q,z=H('a',14),H('L-',14); s+=W([q,(col['a']-34,q[1]),(col['a']-34,z[1]),z],BLK)
-    g,Q=tft(BR+330,BY+560); s+=g+chip(R0)+screen(Q,R0,(45,46,47))
-    for k,((n,p,c),h) in enumerate(zip(SIG,'dcba')):
-        z=H(h,R0+1+k); t=BY+(34.4-.6*k)*P; x=BR+14 if k==0 else col['j']+62-12*k
-        if k==0: q=H('c',1); a=[q,(q[0],BY-60),(x,BY-60)]
-        else: q=H('i',{'11':2,'9':4,'8':5}[p]); a=[q,(q[0]+11,q[1]-11),(x,q[1]-11)]
-        s+=W(a+[(x,t),(z[0]+11,t),(z[0]+11,z[1]-11),z],c)
-    q,z=H('b',2),H('i',R0); s+=W([q,(q[0],BY-74),(BR+204,BY-74),(BR+204,z[1]-11),(z[0]+11,z[1]-11),z],ORG)
-    g,A=amp(BR+330,BY+1010,1); s+=g
-    for (n,p,c),r,x in zip(AMPSIG,(9,10,8),(262,246,230)): q=H('i',r); s+=W([q,(q[0]+11,q[1]-11),(BR+x,q[1]-11),(BR+x,A[n][1]),A[n]],c)
-    q=H('R-',51); s+=W([q,(BR+126,q[1]),(BR+126,A['GND'][1]),A['GND']],BLK)
-    q=H('R+',52); s+=W([q,(BR+142,q[1]),(BR+142,A['VIN'][1]),A['VIN']],RED)
+    for h,l,c in(('a',12,RED),('a',14,BLK)):
+        q,z=H(h,l),H('L+' if c==RED else 'L-',l); s+=W([q,(col['a']-34,q[1]),(col['a']-34,z[1]),z],c)
+    s+=W([H('j',12),H('R-',12)],BLK)
+    s+=W([H('L+',2),(col['L+'],BY-32),(col['R+'],BY-32),H('R+',3)],RED)
     q,z=H('c',5),H('f',23); s+=W([q,(q[0]+11,q[1]+11),(q[0]+11,z[1]),z],BRN)
-    h=BY+(N+1)*P+126
-    return svg(BR+750,h,s+legend(35,h-74)+T(35,h-46,NOTE,14)+T(35,h-22,NOTE2,14))
+    # wires that leave board 1
+    E1=BR; out={p:H('i',n) for p,n in(('D11',2),('D9',4),('D8',5),('D5',8),('D4',9),('D3',10))}; out['D13']=H('c',1)
+    v33_,five,five2,gnd_=H('b',2),H('R+',6),H('R+',26),H('R-',17)
+    place(E1+112)
+    s+=board()+chip2()
+    s+=W([v33_,(v33_[0],BY-74),(col['L+'],BY-74),H('L+',4)],ORG)
+    z=H('a',2); s+=W([five,(E1+94,five[1]),(E1+94,z[1]),z],RED)
+    z=H('f',25); s+=W([five2,(E1+44,five2[1]),(E1+44,z[1]),z],RED)
+    s+=W([gnd_,H('L-',17)],BLK)
+    q,z=out['D13'],H('a',7); s+=W([q,(q[0],BY-60),(E1+80,BY-60),(E1+80,z[1]),z],BLU)
+    for p,h,n,k,c in(('D11','a',8,68,GRN),('D9','a',9,56,PUR),('D8','a',10,44,CYN),('D5','f',21,32,GRY),('D4','f',19,20,LIM),('D3','f',20,8,SLT)):
+        q,z=out[p],H(h,n); s+=W([q,(q[0]+11,q[1]-11),(E1+k,q[1]-11),(E1+k,z[1]),z],c)
+    g,_=tft(*H('j',1),P); s+=g
+    g,_=amp(*H('j',19),1,P); s+=g
+    s+=T(150,BY-90,'Board 1',16,w='700')+T(BX+60,BY-90,'Board 2',16,w='700')+tag(BX-52,BY+27.2*P,'+ rail here is 3.3 V, not 5 V',RED)
+    h=BY+(N+1)*P+140
+    return svg(BR+440,h,s+legend(35,h-92)+T(35,h-64,'The boards sit side by side (gap drawn wide to show the wires). The screen plugs into column j, rows 1 to 16, so rows 7 to 11 need no wires to the level shifter.',14)+T(35,h-42,'Board 2: the + rail is 3.3 V. Never join it to a 5 V rail. The amp plugs into column j, rows 19 to 25. C5 is 0.1 µF.',14)+T(35,h-20,'Knob fully left = tuner. If it works backwards, swap its red and black wires.',14))
+def chip2():    # board 2: level shifter in rows 6 to 15, backlight resistor, short links
+    x,y=H('e',6); u,v=H('f',15)
+    s=R(x-5,y-13,u-x+10,v-y+26,'#1d1d1d','#000',3)+C((x+u)/2,y-10,6,'#555')
+    for k,(a,b) in enumerate(zip(['DIR','A1','A2','A3','A4','A5','A6','A7','A8','GND'],['VCC','OE','B1','B2','B3','B4','B5','B6','B7','B8'])):
+        p,q=H('e',6+k),H('f',6+k)
+        s+=R(p[0]-5,p[1]-5,10,10,'#cfcfcf','#555',1)+R(q[0]-5,q[1]-5,10,10,'#cfcfcf','#555',1)+T(p[0]+8,p[1]+4,a,9,c='#fff')+T(q[0]-8,q[1]+4,b,9,'end',c='#fff')
+    s+=T((x+u)/2+3,(y+v)/2,'74LVC245',11,'middle','700','#fff',-90)
+    for a,b,c in((('L+',6),('a',6),ORG),(('L-',11),('a',11),BLK),(('L-',12),('a',12),BLK),(('L-',14),('a',13),BLK),(('L+',15),('a',14),ORG),(('L-',16),('a',15),BLK),
+                 (('i',6),('i',15),ORG),(('h',7),('h',16),BLK)): s+=W([H(*a),H(*b)],c)
+    a,z=H('d',6),H('h',6); s+=W([a,(a[0],a[1]-P),(z[0],a[1]-P),z],ORG)
+    a,z=H('d',15),H('g',16); s+=W([a,(a[0],z[1]),z],BLK)
+    a,z=H('L-',2),H('g',1); s+=W([a,(a[0]+22,a[1]),(a[0]+22,z[1]),z],BLK)
+    a,z=H('L-',24),H('f',24); s+=W([a,(a[0]+22,a[1]),(a[0]+22,z[1]),z],BLK)
+    a,z=H('d',2),H('g',2); s+=flat(a,z,'R3')+tag(col['a']+4,BY+3.7*P,'R3 100 Ω')
+    (a,b),(c,e)=H('g',6),H('g',7); s+=f'<ellipse cx="{a}" cy="{(b+e)/2}" rx="7.5" ry="14" fill="#e0672f" stroke="#8f3a12" stroke-width="1.5"/>'
+    return s+tag(col['g']-15,e+24,'C5')
 # ---------- schematic
 def gnd(x,y): return L([(x,y),(x,y+14)])+''.join(L([(x-k,y+14+i*6),(x+k,y+14+i*6)]) for i,k in enumerate((14,9,4)))
 def v5(x,y): return L([(x,y),(x,y-14)])+L([(x-12,y-14),(x+12,y-14)],w=3)+T(x,y-21,'+5V',14,'middle','700')
@@ -228,9 +253,9 @@ def sch(nano):
     s+=T(610,y-9,'AUDIO',12,c='#444')
     s+=R(1090,140,190,420,'#fffbea','#111',2,2.2)+T(1280,130,'LCD1',16,'end','700')+T(1215,265,'ST7735',15,'middle','700')+T(1215,284,'1.8" screen',13,'middle')+T(1215,302,'128x160 SPI',12,'middle')
     s+=R(930,160,110,250,'#f3f8ee','#111',2,2.2)+T(925,152,'U2',16,'end','700')+T(985,395,'74LVC245',13,'middle','700')
-    for yy,a,k,b in((205,'D13',1,'SCL'),(250,'D11',2,'SDA'),(295,'D8',3,'RESET'),(340,'D9',4,'A0')):
+    for yy,a,k,b in((205,'D13',1,'SCL'),(250,'D11',2,'SDA'),*(((295,'D9',3,'A0'),(340,'D8',4,'RESET')) if nano else ((295,'D8',3,'RESET'),(340,'D9',4,'A0')))):
         s+=T(862,yy+5,a,14,'end')+L([(870,yy),(930,yy)])+T(937,yy+5,f'A{k}',13)+T(1033,yy+5,f'B{k}',13,'end')+L([(1040,yy),(1090,yy)])+T(1098,yy+5,b,14)
-    s+=v33(985,160)+T(985,178,'VCC, DIR',11,'middle')+gnd(985,410)+T(1003,426,'GND, OE, A5–8',11)
+    s+=v33(985,160)+T(985,178,'VCC, DIR, A8' if nano else 'VCC, DIR',11,'middle')+gnd(985,410)+T(1003,426,'GND, OE, A5–7' if nano else 'GND, OE, A5–8',11)
     s+=T(862,435,'3V3',14,'end')+L([(870,430),(900,430)])+v33(900,430)+v33(1065,470)+L([(1065,470),(1065,475),(1090,475)])+T(1098,480,'VCC (3.3 V only)',13)
     s+=v33(700,560)+cz2(700,560,'C5','0.1 µF (104)')+T(700,690,'Next to U2',13,'middle',c='#444')
     s+=v5(930,520)+rz(930,520,'','R3  100 Ω')+L([(1020,520),(1090,520)])+T(1098,525,'LED+  (backlight)',14)
