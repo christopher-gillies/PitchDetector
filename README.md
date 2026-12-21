@@ -1,15 +1,34 @@
 # PitchDetector
 
-A tuner for guitar and piano on an Arduino Uno or Nano (ATmega328P). It listens through a microphone, finds the pitch and shows the note, and how flat or sharp it is, on a 1.8" color screen.
+A tuner for guitar and piano on an Arduino Uno or Nano (ATmega328P). It listens through a microphone, finds the pitch and shows the note, and how flat or sharp it is, on a 1.8" TFT color screen (KMR-1.8 SPI, ST7735).
 
 ![Three example screens: in tune, flat and sharp](hardware/screen.png)
 
-## Wiring
+## Wiring diagrams
+
+### Arduino Uno with TFT screen
+
+![Arduino Uno schematic](hardware/uno-schematic.png)
+
+![Arduino Uno breadboard layout](hardware/uno-breadboard.png)
+
+### Arduino Nano with TFT screen
+
+![Arduino Nano schematic](hardware/nano-schematic.png)
+
+![Arduino Nano breadboard layout](hardware/nano-breadboard.png)
+
+The Nano layout needs a full-size (63-row) breadboard. On many of these the power rails are split halfway: join the halves with jumpers.
+
+The breadboard drawings are tidied versions, not exact hole positions from the [build photo](hardware/build-photo.jpg), which shows the earlier build without the screen. Resistor stripes are not drawn as a color code.
+
+## Connections and parts
 
 | Part | Connection |
 |---|---|
 | Mic amp OUT | R1, R2 low-pass filter, then `A0` |
 | Mic amp VCC / GND | 5 V / GND |
+| TFT screen | `D8`, `D9`, `D11`, `D13` through the 74LVC245 level shifter ([details](#tft-screen-connections)) |
 | Mode (optional) | `D2` to GND = guitar; left open = piano |
 
 | Part | Value |
@@ -20,11 +39,11 @@ A tuner for guitar and piano on an Arduino Uno or Nano (ATmega328P). It listens 
 | C5 (next to the 74LVC245) | 0.1 µF |
 | R3 (screen backlight) | 100 Ω |
 | U2 (level shifter) | SN74LVC245A, DIP-20 |
-| Screen | KMR-1.8 SPI, ST7735, 128x160 |
+| TFT screen | KMR-1.8 SPI, ST7735, 128x160 |
 
 Together R1, R2, C1 and C2 cut off at about 420 Hz (-3 dB). Higher notes are quieter but still detected.
 
-### Screen
+### TFT screen connections
 
 The screen needs 3.3 V signals. The 74LVC245 runs on 3.3 V and accepts the Arduino's 5 V signals.
 
@@ -39,22 +58,6 @@ The screen needs 3.3 V signals. The 74LVC245 runs on 3.3 V and accepts the Ardui
 - **GND:** screen GND, CS and LED-, and 74LVC245 GND (pin 10), OE (pin 19) and the unused inputs A5 to A8 (pins 6 to 9).
 - **Backlight:** 5 V through R3 to LED+.
 - Leave `D10` and the SD card pins (SD_CS, MOSI, MISO, SCK) unconnected.
-
-### Arduino Uno
-
-![Arduino Uno schematic](hardware/uno-schematic.png)
-
-![Arduino Uno breadboard layout](hardware/uno-breadboard.png)
-
-### Arduino Nano
-
-![Arduino Nano schematic](hardware/nano-schematic.png)
-
-![Arduino Nano breadboard layout](hardware/nano-breadboard.png)
-
-The Nano layout needs a full-size (63-row) breadboard. On many of these the power rails are split halfway: join the halves with jumpers.
-
-The breadboard drawings are tidied versions, not exact hole positions from the [build photo](hardware/build-photo.jpg), which shows the earlier build without the screen. Resistor stripes are not drawn as a color code.
 
 ## Reading the display
 
