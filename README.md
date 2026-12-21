@@ -1,8 +1,8 @@
 # PitchDetector
 
-A tuner for guitar and piano on an Arduino Uno or Nano (ATmega328P). It listens through a microphone, finds the pitch and shows the note, and how flat or sharp it is, on a 1.8" TFT color screen (KMR-1.8 SPI, ST7735).
+A tuner for guitar and piano, and a metronome, on an Arduino Uno or Nano (ATmega328P). It listens through a microphone, finds the pitch and shows the note, and how flat or sharp it is, on a 1.8" TFT color screen (KMR-1.8 SPI, ST7735).
 
-![Three example screens: in tune, flat and sharp](hardware/screen.png)
+![Example screens: in tune, flat, sharp and metronome](hardware/screen.png)
 
 ## Wiring diagrams
 
@@ -29,6 +29,9 @@ The breadboard drawings are tidied versions, not exact hole positions from the [
 | Mic amp OUT | R1, R2 low-pass filter, then `A0` |
 | Mic amp VCC / GND | 5 V / GND |
 | TFT screen | `D8`, `D9`, `D11`, `D13` through the 74LVC245 level shifter ([details](#tft-screen-connections)) |
+| Speaker amp (MAX98357A) | LRC to `D4`, BCLK to `D3`, DIN to `D5`, VIN to 5 V, GND to GND. Leave GAIN and SD open |
+| Speaker | The amp's screw terminals. Neither speaker wire may touch GND |
+| Knob (optional) | Left leg to 5 V, middle to `A1`, right leg to GND |
 | Mode (optional) | `D2` to GND = guitar; left open = piano |
 
 | Part | Value |
@@ -39,6 +42,8 @@ The breadboard drawings are tidied versions, not exact hole positions from the [
 | C5 (next to the 74LVC245) | 0.1 µF |
 | R3 (screen backlight) | 100 Ω |
 | U2 (level shifter) | SN74LVC245A, DIP-20 |
+| Knob (potentiometer) | 10 kΩ is ideal; 1 kΩ to 100 kΩ works |
+| Speaker | 4 to 8 Ω |
 | TFT screen | KMR-1.8 SPI, ST7735, 128x160 |
 
 Together R1, R2, C1 and C2 cut off at about 420 Hz (-3 dB). Higher notes are quieter but still detected.
@@ -73,6 +78,14 @@ The bottom line shows the six guitar strings, or the piano key number.
 If the picture has stray pixels at the edges, add `build_flags = -DTFT_TAB=INITR_GREENTAB` to `platformio.ini`. If it is upside down, use `-DTFT_ROTATION=3`.
 
 At 115200 baud the serial monitor also prints the octave and exact error, e.g. `E2  82.41 Hz  +0.1 cents`. Send `g` for guitar, `p` for piano, or `a` to follow the `D2` pin.
+
+## Metronome
+
+Turn the knob away from fully left to start the metronome; turn it back for the tuner. The speed runs from 40 to 240 beats per minute in steps of 5, shown on the screen with its musical name. The tuner is off while the metronome runs, because the microphone would hear the clicks.
+
+- Knob works backwards? Swap its two outer wires.
+- Louder or softer: add `build_flags = -DCLICK_VOLUME=100` to `platformio.ini` (0 to 255, normally 64). High values can overload a USB port.
+- With no knob connected, it stays a tuner.
 
 ## Range
 

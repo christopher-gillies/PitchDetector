@@ -1,7 +1,7 @@
 /* Runs the COMPILED firmware on a simulated ATmega328P (simavr), feeds a tone into A0
  * and reads the tuner's serial output. Exit code 1 if any reading is wrong.
  * Also decodes what the firmware sends to the ST7735 screen and checks it stays in bounds.
- * Usage: firmware_test firmware.elf [folder]     (folder: save each screen as a .ppm picture) */
+ * Usage: firmware_test firmware.elf [all|tuner|metronome] [folder]     (folder: save each screen as a .ppm picture) */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,13 +15,15 @@
 #include <simavr/avr_spi.h>
 #define FILTER_RC (650*0.22e-6)   /* ohms x farads, one filter stage */
 static avr_t *avr; static double freq, amp; static char line[128]; static int len;
-static double got, cents; static char name[8]; static int have; static avr_cycle_count_t start, when;
+static int bpm_; static double got, cents; static char name[8]; static int have; static avr_cycle_count_t start, when;
 static unsigned minsp = 0xffff;
+static double knob = 5000;        /* mV on A1. 5000 = fully left = tuner */
 static void on_adc(struct avr_irq_t *i, uint32_t v, void *p) {
   double t = avr->cycle / 16e6, s = 0, sum = 0;
   for (int h = 1; h <= 6; h++) { double x = 6.28318530718*freq*h*FILTER_RC, g = pow(.6, h-1)/sqrt(pow(1-x*x,2)+9*x*x);
     s += g*sin(6.28318530718*freq*h*t + h); sum += pow(.6, h-1); }
   avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_ADC_GETIRQ, ADC_IRQ_ADC0), (uint32_t)(2500 + 30 + amp*s/sum + (rand()%11-5)));
+  avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_ADC_GETIRQ, ADC_IRQ_ADC1), (uint32_t)knob);
 }
 /* ---- ST7735 screen: D9 (PORTB bit 1) low = command, high = data */
 #define SW 160
@@ -47,7 +49,8 @@ static void save(const char *dir, const char *n) {
 }
 static int lit(void) { int n = 0; for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) n += screen[y][x] != 0; return n; }
 static void on_tx(struct avr_irq_t *i, uint32_t v, void *p) {
-  if (v == '\n') { line[len] = 0; len = 0; double f, c; char n[8];
+  if (v == '\n') { line[len] = 0; len = 0; double f, c; char n[8]; int b; char u[4]; if (sscanf(line, "%d %3s", &b, u) == 2 && !strcmp(u, "BPM")) bpm_ = b;
+
     if (sscanf(line, "%7s %lf Hz %lf cents", n, &f, &c) == 3 && !have) { strcpy(name, n); got = f; cents = c; have = 1; when = avr->cycle; } }
   else if (v >= ' ' && len < 127) line[len++] = v;
 }
@@ -61,19 +64,52 @@ static void real_spi_speed(void) {
       avr_cycle_timer_t fn = t->timer; avr_cycle_timer_cancel(avr, fn, spi); avr_cycle_timer_register(avr, 16, fn, spi); return;
     }
 }
+/* ---- MAX98357A amp. Timer2 makes the bit clock: up at 0, down at 31 of every 62 cycles. simavr does not
+ * show that on the pin, so work it out from when the timer starts. LRC is D4, DIN is D5. */
+static struct { int on, prev, lr, n, left; unsigned w; avr_cycle_count_t t0, rise; long bits, late, frames, badframe, bursts; int peak; double hz;
+  long first, zc, cross0, cross1; int lastsign; double beat[64]; int beats, sounding; } amp_;
+static void i2s_bit(int d) {
+  int lr = d >> 4 & 1, din = d >> 5 & 1; amp_.bits++;
+  amp_.w = amp_.w << 1 | din; amp_.n++;
+  if (lr == amp_.lr) return;
+  /* LRC moved: this bit is the last (16th) of the word */
+  if (amp_.n != 16) amp_.badframe++;
+  int v = (short)amp_.w; amp_.n = 0; amp_.w = 0;
+  if (!amp_.lr) amp_.left = v;
+  else { if (v != amp_.left) amp_.badframe++;
+    amp_.frames++; amp_.first++;
+    if (abs(v) > amp_.peak) amp_.peak = abs(v);
+    if (v && !amp_.sounding) { amp_.sounding = 1; if (amp_.first < 61) amp_.badframe++;   /* amp still asleep */
+      if (amp_.beats < 64) { amp_.beat[amp_.beats++] = avr->cycle / 16e6; }
+      amp_.zc = 0; amp_.lastsign = 0; }
+    int sg = v > 0 ? 1 : v < 0 ? -1 : 0;
+    if (sg > 0 && amp_.lastsign < 0) { if (!amp_.zc++) amp_.cross0 = amp_.frames; amp_.cross1 = amp_.frames; }
+    if (sg) amp_.lastsign = sg; }
+  amp_.lr = lr;
+}
+static void watch_amp(void) {
+  int d = avr->data[0x2B], on = (avr->data[0xB0] & 0x23) == 0x23 && (avr->data[0xB1] & 7) == 1;
+  if (on && !amp_.on) { amp_.t0 = avr->cycle; amp_.rise = amp_.t0 + 62; amp_.n = 0; amp_.w = 0; amp_.lr = 0; amp_.first = 0; amp_.sounding = 0; amp_.bursts++; }
+  if (on) {
+    if (d != amp_.prev) { int ph = (avr->cycle - amp_.t0) % 62; if (ph < 31 || ph > 56) amp_.late++; }
+    if (avr->cycle >= amp_.rise) { i2s_bit(amp_.prev); amp_.rise += 62; }
+  }
+  amp_.on = on; amp_.prev = d;
+}
 static int run(double seconds) {
   avr_cycle_count_t end = avr->cycle + (avr_cycle_count_t)(seconds*16e6);
-  while (avr->cycle < end && !have) { int st = avr_run(avr); real_spi_speed(); if (st == cpu_Done || st == cpu_Crashed) return -1;
+  while (avr->cycle < end && !have) { int st = avr_run(avr); real_spi_speed(); watch_amp(); if (st == cpu_Done || st == cpu_Crashed) return -1;
     unsigned sp = avr->data[R_SPL] | (avr->data[R_SPH] << 8); if (avr->cycle > 1600000 && sp < minsp) minsp = sp; }
   return 0;
 }
 int main(int ac, char **av) {
-  if (ac < 2) { puts("usage: firmware_test firmware.elf [folder]"); return 2; }
+  if (ac < 2) { puts("usage: firmware_test firmware.elf [all|tuner|metronome] [folder]"); return 2; }
+  const char *part = ac > 2 ? av[2] : "all"; int tuner = strcmp(part, "metronome"), metro = strcmp(part, "tuner"); setvbuf(stdout, 0, _IOLBF, 0);
   struct { const char *n; double f; char mode; double cents; } T[] = {
     {"E2",82.41,'g',0},{"A2",110,'g',-30},{"D3",146.83,'g',12},{"G3",196,'g',0},{"B3",246.94,'g',-8},{"E4",329.63,'g',25},
     {"A0",27.5,'p',0},{"C2",65.41,'p',10},{"C4",261.63,'p',0},{"A4",440,'p',-15},{"C5",523.25,'p',0},{"C6",1046.5,'p',8},{"C7",2093,'p',0} };
   int bad = 0; avr_global_logger_set(quiet);
-  for (unsigned k = 0; k < sizeof T/sizeof *T; k++) {
+  for (unsigned k = tuner ? 0 : sizeof T/sizeof *T - 1; k < sizeof T/sizeof *T; k++) {   /* metronome only: just the last one, to start up */
     elf_firmware_t fw; memset(&fw, 0, sizeof fw);
     if (elf_read_firmware(av[1], &fw)) { puts("cannot read firmware"); return 2; }
     avr = avr_make_mcu_by_name("atmega328p"); avr_init(avr); avr->log = LOG_NONE; avr->frequency = 16000000;
@@ -90,16 +126,38 @@ int main(int ac, char **av) {
     int crash = run(4); double err = have ? 1200*log2(got/freq) : 999;
     int ok = !crash && have && !strcmp(name, T[k].n) && fabs(err) < 5 && fabs(cents - T[k].cents) < 5;
     int drawn = pixels >= SW * SH && !outside && lit() > 1000; ok = ok && drawn;
-    if (ac > 2) save(av[2], T[k].n);
+    if (ac > 3) save(av[3], T[k].n);
     if (!drawn) printf("  Screen problem: %ld pixels sent, %ld out of bounds, %d lit\n", pixels, outside, lit());
     printf("  %s %s %-3s played %8.2f Hz (%+.0f cents)  read %-3s %8.2f Hz %+.1f cents  after %.2f s%s\n", ok?"PASS":"FAIL", T[k].mode=='g'?"guitar":"piano ",
       T[k].n, freq, T[k].cents, have?name:"-", got, cents, have?(when-start)/16e6:0., crash?"  CRASHED":""); bad += !ok; got = cents = 0;
   }
   /* Same run, no restart: let C7 fade, then play A4. Old pixels must not be left behind. */
-  amp = 0; have = 0; run(3); if (ac > 2) save(av[2], "faded");
-  freq = 440; amp = 900; have = 0; run(4); if (ac > 2) save(av[2], "changed");
+  if (tuner) {
+  amp = 0; have = 0; run(3); if (ac > 3) save(av[3], "faded");
+  freq = 440; amp = 900; have = 0; run(4); if (ac > 3) save(av[3], "changed");
   int again = have && !strcmp(name, "A4") && !outside; bad += !again;
   printf("  %s note change without restart: read %s\n", again ? "PASS" : "FAIL", have ? name : "-");
+  }
+  /* Metronome: turn the knob, listen to the amp, then turn it back and tune again. */
+  if (metro) {
+  double turn[] = { 4750, 2900, 2912, 1500, 20 }; int expect[] = { 40, 120, 120, 180, 240 }; amp = 0;
+  for (unsigned k = 0; k < 5; k++) {
+    knob = turn[k]; have = 0; run(2);
+    while (amp_.on) run(.001);                 /* start listening between clicks */
+    memset(&amp_, 0, sizeof amp_);
+    for (int j = 0; j < 62 && amp_.beats < 9; j++) run(.1);
+    double sum = 0, worst = 0, want = 60. / bpm_; int n = amp_.beats - 1;
+    if (n > 0) sum = (amp_.beat[n] - amp_.beat[0]) / n;
+    for (int j = 0; j < n; j++) worst = fmax(worst, fabs(amp_.beat[j+1] - amp_.beat[j] - want));
+    double tone = amp_.zc > 1 ? (amp_.zc - 1) * 16e6 / 62 / 32 / (amp_.cross1 - amp_.cross0) : 0;
+    int ok = bpm_ == expect[k] && n >= 3 && fabs(60 / sum - bpm_) < .1 && worst < .002 && !amp_.badframe && !amp_.late && !outside && fabs(tone - 1008) < 15 && amp_.peak > 4000 && amp_.peak <= 8128;
+    printf("  %s metronome %3d BPM  heard %.2f, worst beat off by %.2f ms, %.0f Hz click, peak %d/32767, %ld bad frames, %ld late bits\n", ok ? "PASS" : "FAIL", bpm_, n > 0 ? 60 / sum : 0., worst * 1e3, tone, amp_.peak, amp_.badframe, amp_.late);
+    bad += !ok; if (ac > 3) { char b[16]; snprintf(b, 16, "bpm%d", k); save(av[3], b); }
+  }
+  knob = 5000; freq = 440; amp = 900; have = 0; run(4); if (ac > 3) save(av[3], "back");
+  int back = have && !strcmp(name, "A4") && !outside; bad += !back;
+  printf("  %s knob back to tuner: read %s\n", back ? "PASS" : "FAIL", have ? name : "-");
+  }
   printf("  Deepest stack reached address %u (RAM ends at 2303)\n", minsp);
   printf("%s\n", bad ? "FAILED" : "ALL PASSED"); return bad ? 1 : 0;
 }

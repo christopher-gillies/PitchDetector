@@ -17,4 +17,14 @@ fi
 if [ -n "$FIRMWARE_ELF" ]; then ./build/firmware_test "$FIRMWARE_ELF"; exit; fi
 command -v pio >/dev/null || { echo "NOT RUN: PlatformIO (pio) is missing. Install: pip install platformio"; exit 3; }
 pio run
-for env in uno nano; do echo "--- $env"; ./build/firmware_test .pio/build/$env/firmware.elf; done
+# Four jobs side by side, about a minute in all.
+for env in uno nano; do for part in tuner metronome; do
+  ( ./build/firmware_test .pio/build/$env/firmware.elf $part >build/$env-$part.log 2>&1; echo $? >build/$env-$part.exit ) &
+done; done
+wait
+bad=0
+for env in uno nano; do for part in tuner metronome; do
+  echo "--- $env $part"; cat build/$env-$part.log
+  [ "$(cat build/$env-$part.exit)" = 0 ] || bad=1
+done; done
+exit $bad

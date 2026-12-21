@@ -1,6 +1,7 @@
-// PitchDetector: chromatic tuner for guitar and piano on an Uno or Nano (ATmega328P).
+// PitchDetector: chromatic tuner and metronome for guitar and piano on an Uno or Nano (ATmega328P).
 // Audio in: A0 (mic amp through the two-stage RC filter).
 // Display: 1.8" 128x160 ST7735 SPI screen (KMR-1.8). It needs 3.3 V signals: use a 74LVC245 in between.
+// Metronome: knob on A1 (fully left = tuner), clicks through a MAX98357A I2S amp on D3, D4, D5.
 // Mode: D2 open = piano (all notes), D2 wired to GND = guitar (nearest of 6 strings).
 // Serial (115200): send 'g' for guitar, 'p' for piano, 'a' to follow the D2 pin again.
 #include <Arduino.h>
@@ -74,6 +75,90 @@ static float listen(bool &quiet) {
   if (quiet) { tracker.reset(); return 0; }
   if (clipped) return 0;        // too loud for the old gain: take another frame
   return tracker.update(detectPitch(buffer, rangeRate(tracker.range)));
+}
+
+// ---- Metronome knob and clock ---------------------------------------------
+// Knob: left leg 5 V, middle A1, right leg GND. The pull-up means no knob = tuner.
+#define KNOB_PIN A1
+#define MIN_BPM 40
+#define MAX_BPM 240
+#define STEP_BPM 5
+
+static int16_t readKnob() {     // 0..1023, average of 8. Not while capture() is running
+  ADCSRA = _BV(ADEN) | _BV(ADIF) | 7;       // no interrupt
+  ADMUX = _BV(REFS0) | (KNOB_PIN - A0);
+  int16_t sum = 0;
+  for (uint8_t i = 0; i < 9; i++) {
+    ADCSRA |= _BV(ADSC);
+    while (ADCSRA & _BV(ADSC)) {}
+    if (i) sum += ADC;          // the first reading after switching inputs is unreliable
+  }
+  return sum / 8;
+}
+
+// Returns the speed in beats per minute, or 0 for the tuner.
+// The knob must move a little past a step's edge to change it, so the speed never flickers.
+static uint8_t knobTempo() {
+  const uint8_t STEPS = (MAX_BPM - MIN_BPM) / STEP_BPM + 1, WIDTH = 960 / STEPS, SLACK = 6;
+  static bool on = false;
+  static int16_t step = -1;
+  int16_t raw = readKnob();
+  if (raw > 1000) on = false; else if (raw < 980) on = true;
+  if (!on) { step = -1; return 0; }
+  int16_t turned = max(970 - raw, 0);
+  if (step < 0 || turned < step * WIDTH - SLACK || turned >= (step + 1) * WIDTH + SLACK)
+    step = min(turned / WIDTH, STEPS - 1);
+  return MIN_BPM + step * STEP_BPM;
+}
+
+// Timer1 counts 64 us steps. It keeps time even while click() has interrupts off.
+#define TICKS_PER_MINUTE 937500UL
+static void startBeatClock() { TIMSK1 = 0; TCCR1A = 0; TCCR1B = _BV(CS12) | _BV(CS10); }
+
+// ---- Click sound: I2S to the MAX98357A ---------------------------------------
+// The chip has no I2S hardware. Timer2 makes a steady bit clock on D3 (the amp needs under
+// 12 ns of jitter); the loop only has to change the data in the half clock while it is low.
+// 16 MHz / 62 = 258 kHz bit clock, / 32 bits = 8065 samples per second (amp accepts 7.6-8.4 kHz).
+#define I2S_BCLK 3              // must be D3 (OC2B)
+#define I2S_LRC 4
+#define I2S_DIN 5
+#ifndef CLICK_VOLUME
+#define CLICK_VOLUME 64         // 0..255. High values can overload a USB port
+#endif
+#define WAKE_FRAMES 80          // the amp needs up to 7.5 ms to wake
+#define CLICK_FRAMES 240        // 30 ms, fading out
+
+static void click() {
+  static const int8_t WAVE[8] = { 0, 90, 127, 90, 0, -90, -127, -90 };   // 1008 Hz
+  uint8_t rest = PORTD & ~(_BV(I2S_LRC) | _BV(I2S_DIN));
+  uint16_t loud = 0;            // fades to 0
+  int16_t sample = 0;
+  TCCR2B = 0; TCCR2A = 0; TCNT2 = 0; OCR2A = 61; OCR2B = 30;
+  cli();                        // one interrupt would miss a bit
+  TIFR2 = _BV(OCF2B);
+  TCCR2A = _BV(COM2B1) | _BV(WGM21) | _BV(WGM20);
+  TCCR2B = _BV(WGM22) | _BV(CS20);
+  for (uint16_t f = 0; f < WAKE_FRAMES + CLICK_FRAMES + 8; f++) {
+    for (uint8_t side = 0; side < 2; side++) {              // left, then right: same sound
+      uint16_t word = sample;
+      uint8_t lr = side ? _BV(I2S_LRC) : 0;
+      for (uint8_t bit = 16; bit; bit--) {
+        if (bit == 1) lr ^= _BV(I2S_LRC);                   // LRC changes one bit early
+        uint8_t out = rest | lr;
+        if (word & 0x8000) out |= _BV(I2S_DIN);
+        word <<= 1;
+        while (!(TIFR2 & _BV(OCF2B))) {}                    // clock just went low
+        PORTD = out;
+        TIFR2 = _BV(OCF2B);
+      }
+    }
+    if (f == WAKE_FRAMES) loud = (uint16_t)CLICK_VOLUME << 8;
+    sample = WAVE[f & 7] * (int16_t)(uint8_t)(loud >> 8);
+    loud -= loud >> 5;
+  }
+  TCCR2A = 0; TCCR2B = 0;       // no clock: the amp goes to standby
+  PORTD = rest;
+  sei();
 }
 
 static const char NAMES[12][3] PROGMEM = { "A","A#","B","C","C#","D","D#","E","F","F#","G","G#" };
@@ -202,9 +287,60 @@ static bool guitarMode() {
   return forced == 'g' || (forced == 'a' && digitalRead(MODE_PIN) == LOW);
 }
 
+// ---- Metronome screen ------------------------------------------------------
+static void drawMetronome() {
+  tft.fillScreen(BLACK);
+  at(4, 2, 1, WHITE); tft.print(F("METRONOME"));
+  at(62, 82, 2, GRAY); tft.print(F("BPM"));
+  at(11, 119, 1, GRAY); tft.print(F("Knob fully left: tuner"));
+}
+
+static void drawTempo(uint8_t bpm) {
+  at(17, 18, 7, WHITE); printNumber(bpm, 3, 0);
+  const __FlashStringHelper *name = bpm < 60 ? F("Largo") : bpm < 76 ? F("Adagio") : bpm < 108 ? F("Andante")
+    : bpm < 120 ? F("Moderato") : bpm < 168 ? F("Allegro") : bpm < 200 ? F("Presto") : F("Prestissimo");
+  static const __FlashStringHelper *shown;
+  static bool first = true;
+  uint8_t w = strlen_P((const char *)name) * 12;
+  if (name != shown || first) tft.fillRect(0, 101, 160, 14, BLACK);
+  shown = name; first = false;
+  at(80 - w / 2, 101, 2, GREEN); tft.print(name);
+}
+
+static void drawBeat(bool right, uint16_t color) { tft.fillRect(right ? 126 : 14, 80, 20, 16, color); }
+
+// One pass: play the beat if it is due, else use the spare time to follow the knob.
+static void metronome(uint8_t bpm, bool starting) {
+  static uint16_t last;         // Timer1 time of the previous beat
+  static uint8_t shownBpm;
+  static uint16_t part;
+  static bool side;
+  if (starting) {
+    startBeatClock(); drawMetronome();
+    shownBpm = 0; part = 0; side = false; last = TCNT1;
+  }
+  uint16_t wait = TICKS_PER_MINUTE / bpm;
+  uint16_t passed = TCNT1 - last;
+  if (passed >= wait) {
+    click();
+    if (passed - wait > 1000) last += passed;     // the knob jumped to a faster speed
+    else {
+      last += wait;
+      part += TICKS_PER_MINUTE % bpm;             // carry the fraction: no drift
+      if (part >= bpm) { part -= bpm; last++; }
+    }
+    drawBeat(side, BLACK); side = !side; drawBeat(side, BLUE);
+  } else if (bpm != shownBpm && wait - passed > 1100) {   // redrawing takes up to 70 ms
+    drawTempo(bpm); shownBpm = bpm;
+    Serial.print(bpm); Serial.println(F(" BPM"));
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   pinMode(MODE_PIN, INPUT_PULLUP);
+  pinMode(KNOB_PIN, INPUT_PULLUP);
+  pinMode(I2S_BCLK, OUTPUT); pinMode(I2S_LRC, OUTPUT); pinMode(I2S_DIN, OUTPUT);
   tft.initR(TFT_TAB);
   tft.setRotation(TFT_ROTATION);
   tft.setTextWrap(false);
@@ -215,6 +351,11 @@ void setup() {
 void loop() {
   static uint32_t lastHeard = 0;
   static int8_t shownMode = -1;
+  static uint8_t bpm = 0;
+  uint8_t before = bpm;
+  bpm = knobTempo();
+  if (bpm) { metronome(bpm, !before); return; }
+  if (before) { drawBackground(); tracker.reset(); shownMode = -1; }   // back to the tuner
   bool quiet;
   bool guitar = guitarMode();
   if (guitar != shownMode) { shownMode = guitar; showMode(guitar); }
