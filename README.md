@@ -4,6 +4,23 @@ A tuner for guitar and piano, and a metronome, on an Arduino Uno or Nano (ATmega
 
 ![Example screens: in tune, flat, sharp and metronome](hardware/screen.png)
 
+## Performance summary
+
+| | Quiet room (40 dB) | People talking (60 dB) | Noisy room (70 dB) | Typical error | 95% of errors under |
+|---|---|---|---|---|---|
+| Guitar, all six strings | 100% | 100% | 86% | 0.4 cents | 1.0 cents |
+| Piano A0 to G♯1 (lowest) | 100% | 100% | 100% | 1.6 cents | 2.3 cents |
+| Piano A1 to C5 (middle) | 100% | 100% | 100% | 0.6 cents | 1.8 cents |
+| Piano C♯5 to C7 (high) | 100% | 100% | 100% | 0.7 cents | 2.6 cents |
+
+The percentages are notes read correctly at normal volume, from about 290 simulated notes each; the errors are for the quiet room. The 14% of guitar notes missed in the noisy room showed nothing rather than a wrong note.
+
+- **Recording of a real piano** (A0 to A1): all 44 readings inside a note are right, on average about 5 cents from the true pitch. These lowest notes read a little sharp because real strings' overtones are sharp.
+- **How loud a note must be:** about 18 dB (8 times) stronger than the noise for guitar, 15 dB for low and middle piano, 9 dB for high piano.
+- **Above C♯7** readings are unreliable.
+
+100 cents = one piano key to the next. The full tuner has not been measured on real hardware yet. [Full report](sim/performance-report.pdf) · [How it was tested](#performance-report-noise-and-volume)
+
 ## Wiring diagrams
 
 ### Arduino Uno with TFT screen
@@ -113,8 +130,8 @@ The program does one job at a time, chosen by the knob. The main loop reads the 
 ### How the tuner finds a note
 
 1. **Record.** A timer starts each microphone reading at an exact rate. Loud and soft sounds are scaled to fit 8 bits.
-2. **Find the frequency by autocorrelation.** The recording is compared with a copy of itself delayed by 8 to 78 samples. A note repeats once per wave, so the first strong match gives the length of one wave, and that gives the frequency ([details below](#finding-the-frequency-by-autocorrelation)).
-3. **Check the range.** Low notes need slow sampling and high notes fast sampling, so there are five rates from 2,048 to 23,988 samples per second. It starts at the fastest and steps down until the note fits, then stays there.
+2. **Find the frequency by autocorrelation.** The recording is smoothed a little, then compared with a copy of itself delayed by 8 to 78 samples. A note repeats once per wave, so the first strong match gives the length of one wave, and that gives the frequency ([details below](#finding-the-frequency-by-autocorrelation)).
+3. **Check the range.** Low notes need slow sampling and high notes fast sampling, so there are five rates from 2,048 to 23,988 samples per second. It starts at the fastest and steps down until the note fits, then stays there. The two fastest rates are trusted only for high notes (above 480 and 800 Hz), because they hear less than one wave of a very low note and could mistake one of its overtones for the note.
 4. **Name the note.** The frequency is turned into the nearest piano key, or the nearest of the six guitar strings, and an error in cents.
 5. **Show it.** Only the parts of the screen that changed are redrawn. The reading also goes out over USB serial.
 
@@ -124,9 +141,11 @@ The tuner finds the frequency by **autocorrelation**, which means comparing a so
 
 ![Worked example for the note A5: sliding the sound, scoring each distance, and the resulting frequency](hardware/finding-the-wavelength.svg)
 
+First, each sample is averaged with the next two. A real piano's low notes are mostly high overtones, which are slightly sharp and make the match so narrow that its top falls between two samples. Averaging weakens them.
+
 1. **Slide.** Take 512 samples of the recording and compare them with the samples a little later: 8 later, then 9, and so on up to 78.
 2. **Score.** At each distance, multiply the two sets sample by sample and add up the results. Where they rise and fall together, the total is large and positive; where one rises as the other falls, it is negative. Dividing by the loudness of both sets makes a perfect match 100% for loud and soft notes alike.
-3. **Take the first strong peak.** The sound also matches after 2 waves, 3 waves and so on. Picking the highest peak could therefore land an octave or more too low. The program takes the first peak that reaches 93% of the best one. If the best is under 80%, there is no clear note and it shows nothing.
+3. **Take the first strong peak.** The sound also matches after 2 waves, 3 waves and so on. Picking the highest peak could therefore land an octave or more too low. The program takes the first peak that reaches 87% of the best one. If the best is under 80%, there is no clear note and it shows nothing.
 4. **Measure between samples.** One wave is rarely a whole number of samples. A parabola through the peak and its two neighbors finds the true top. In the example, 27 samples alone would read 888 Hz, 17 cents sharp. The parabola gives 27.26 samples, which is 880.1 Hz.
 5. **Divide.** Frequency = samples per second ÷ samples in one wave.
 
@@ -189,6 +208,8 @@ pio device monitor              # watch the readings; Ctrl+C to stop
 
 Notes above C7 are reported but not required to pass.
 
+Next come low piano notes made to sound like the [real recording](#example-recording-a-real-piano): its measured overtones (almost no fundamental, most energy around overtones 5 to 14), slightly sharp overtones, fading, leftover sound 14 dB below the note, and the flicker of its readings during silence. At least 95% must be right and at most 2% wrong, at three loudness levels. The recording itself is replayed too: at least 42 of its 44 readings inside a note must be right, with none wrong.
+
 It then repeats the guitar and piano notes with realistic noise: pink room noise, 60 Hz mains hum, the thump of each pluck or hammer, and other guitar strings ringing along.
 
 - **Three rooms:** quiet (40 dB), people talking (60 dB) and noisy (70 dB), at normal and loud volume. At least 95% must be right, with 95% of errors under 10 cents. For normal volume in the noisy room, only wrong notes count. No room may give more than 2% wrong notes.
@@ -225,11 +246,11 @@ It tests the Uno and Nano builds in six jobs, as many at once as your computer h
 |---|---|
 | `piano-a0-a1.txt` | The sound: one 8-bit reading (0 to 255, resting near 128) per line, 2,049 per second |
 | `labels.csv` | The true notes: first sample, end sample (not included), note, piano key number and frequency |
-| `classification.csv` | What `src/pitch.h` answered for each 591-sample frame, next to the label |
+| `classification.csv` | What `src/pitch.h` answered for each 593-sample frame, next to the label |
 
 In the `source` column of `labels.csv`, `original` notes (A0, B0) were labeled when the recording was analyzed. `inferred` notes were labeled later from the measured pitch and the order of the scale, so they are not an independent check. All start and end points were set from the loudness.
 
-Of the 44 frames that lie fully inside a note, 39 are right, none are wrong and 5 give no reading (the start of B0 and C1). Frames that touch the edge of a note are not scored. The recording has one sample rate, so this tests only the slowest range, without the range search or automatic volume.
+Of the 44 frames that lie fully inside a note, all are right. Frames that touch the edge of a note are not scored. The recording has one sample rate, so this tests only the slowest range, without the range search or automatic volume.
 
 ```sh
 g++ -O2 -Wall -o build/recording_test sim/recording_test.cpp -lm

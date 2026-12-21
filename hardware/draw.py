@@ -275,14 +275,14 @@ def sch(nano):
 # ---------- autocorrelation, worked example: the same math as detectPitch() in src/pitch.h, on a made-up note
 RATE=16e6/667   # the fastest sample rate
 def example():  # returns the samples, the score at each lag, and the chosen peak (lag, height)
-    x=[round(62*math.sin(p)+34*math.sin(2*p+.9)+22*math.sin(3*p+2)) for p in(2*math.pi*880*i/RATE for i in range(591))]
-    m=int(sum(x)/591); x=[v-m for v in x]; e=lambda t: sum(v*v for v in x[t:t+512])
+    x=[round(62*math.sin(p)+34*math.sin(2*p+.9)+22*math.sin(3*p+2)) for p in(2*math.pi*880*i/RATE for i in range(593))]
+    m=int(sum(x)/593); x=[v-m for v in x]; x=[(a+b+c)/3 for a,b,c in zip(x,x[1:],x[2:])]; e=lambda t: sum(v*v for v in x[t:t+512])
     sc={t:sum(a*b for a,b in zip(x[:512],x[t:]))/math.sqrt(e(0)*e(t)) for t in range(7,80)}
     pk=[]
     for t in range(8,79):
         l,c,r=sc[t-1],sc[t],sc[t+1]
         if c>l and c>=r: d=.5*(l-r)/(l-2*c+r); pk.append((t+d,c-.25*(l-r)*d))
-    return x,sc,[p for p in pk if p[1]>=.93*max(h for _,h in pk)]
+    return x,sc,[p for p in pk if p[1]>=.87*max(h for _,h in pk)]
 def wave():
     x,sc,pk=example(); INK,INK2,AX,A,B='#191919','#666','#d9d9d9','#257de0','#f47230'
     line=lambda p,c,w=2,dash='': f'<path d="M'+' L'.join(f'{a:.1f},{b:.1f}' for a,b in p)+f'" fill="none" stroke="{c}" stroke-width="{w}" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="{dash}"/>'
@@ -295,7 +295,7 @@ def wave():
     s+=T(30,312,'2. Score every distance, and take the first strong peak',17,w='700',c=INK)
     f=lambda t:80+(t-7)*10.6; g=lambda v:440-v*90; best=max(h for _,h in pk)
     for v in(-1,0,1): s+=line([(80,g(v)),(846,g(v))],AX,1)+T(72,g(v)+4,f'{v*100}%'.replace('-','−'),12,'end',c=INK2)
-    s+=line([(80,g(.93*best)),(846,g(.93*best))],INK2,1.5,'6 4')+T(846,g(.93*best)+17,'93% of the best match',12,'end',c=INK2)
+    s+=line([(80,g(.87*best)),(846,g(.87*best))],INK2,1.5,'6 4')+T(846,g(.87*best)+17,'87% of the best match',12,'end',c=INK2)
     s+=line([(f(t),g(v)) for t,v in sc.items()],A)
     for i,(t,h) in enumerate(pk): s+=C(f(t),g(h),6 if i==0 else 5,A if i==0 else '#fff','#fff' if i==0 else A,2)
     (t1,h1),(t2,_)=pk[:2]
@@ -312,7 +312,7 @@ def flow():     # one pass of loop() in src/main.cpp
         (a,b),(x,y)=p[-2:]; q=math.atan2(y-b,x-a); h=[(x-9*math.cos(q+k),y-9*math.sin(q+k)) for k in(.45,-.45)]
         return L(p,r=8)+f'<path d="M{x},{y} L{h[0][0]:.1f},{h[0][1]:.1f} L{h[1][0]:.1f},{h[1][1]:.1f} Z" fill="#111"/>'
     X=[270,438,606,774,942]; top,bot=76,226; k=(88,151)
-    for x,t in zip(X,(('Record 591','samples'),('Find frequency by','autocorrelation'),('Check the','range'),('Nearest note','and cents'),('Update the','screen'))): s+=box(x,top,*t)
+    for x,t in zip(X,(('Record 593','samples'),('Find frequency by','autocorrelation'),('Check the','range'),('Nearest note','and cents'),('Update the','screen'))): s+=box(x,top,*t)
     for a,b in zip(X,X[1:]): s+=arrow([(a+68,top),(b-68,top)])
     s+=box(*k,'Read the knob','on A1','#fff4d6')+arrow([(k[0],123),(k[0],top),(202,top)])+arrow([(k[0],179),(k[0],bot),(202,bot)])
     s+=T(97,64,'fully left',13)+T(97,248,'turned right',13)

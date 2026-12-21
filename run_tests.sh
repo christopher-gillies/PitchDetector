@@ -7,16 +7,22 @@ cd "$(dirname "$0")"
 mkdir -p build
 echo "=== 1. Desktop test: detection accuracy ==="
 g++ -O2 -Wall -o build/host_test sim/host_test.cpp -lm
-# Three parts side by side: clean sound, three rooms with noise, and notes getting quieter.
-for part in clean rooms volume; do
+# Four parts side by side: clean sound, notes like the real recording, three rooms with noise, and notes
+# getting quieter.
+for part in clean real rooms volume; do
   ( ./build/host_test $part "$@" >build/host-$part.log 2>&1; echo $? >build/host-$part.exit ) &
 done
 wait
 bad=0
-for part in clean rooms volume; do
+for part in clean real rooms volume; do
   echo "--- $part"; cat build/host-$part.log
   [ "$(cat build/host-$part.exit)" = 0 ] || bad=1
 done
+echo "--- real piano recording"
+g++ -O2 -Wall -o build/recording_test sim/recording_test.cpp -lm
+./build/recording_test sim/recording >build/classification.csv 2>build/recording.log; cat build/recording.log
+# Pass: no wrong or false notes, and at least 42 of the 44 frames inside a note read right.
+awk '/^Inside a note/{ok=($4>=42&&$6==0&&$14==0)} END{print ok?"  PASS real recording":"  FAIL real recording"; exit !ok}' build/recording.log || bad=1
 [ $bad = 0 ] || exit 1
 echo
 echo "=== 2. Firmware test: compiled program on a simulated chip ==="

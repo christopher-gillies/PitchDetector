@@ -33,7 +33,7 @@ struct Pink{ static const int FS=48000,LEN=4*FS; vector<float> v;
 static const Pink&pink(){ static Pink p; return p; }
 
 // A note: n overtones, each with its strength, phase, frequency and fading speed.
-struct Tone{ const Room*room=0; double where=0,humPh=0; int strings=0; double strF[5],strPh[5];
+struct Tone{ bool like=false; double rough=0; const Room*room=0; double where=0,humPh=0; int strings=0; double strF[5],strPh[5];
    double f; int n; double a[24],ph[24],fr[24],dec[24]; double amp,noise,dc; };
 // kind: 0 guitar, 1 piano (stiff strings: overtones slightly sharp; bass has a weak fundamental)
 Tone make(double f,int kind,double amp){
@@ -45,6 +45,18 @@ Tone make(double f,int kind,double amp){
     if(h==1&&!(kind&&f<70)) g=max(g,.7);
     g*=filt(fh); t.a[t.n]=g;t.ph[t.n]=U()*2*M_PI;t.fr[t.n]=fh;t.dec[t.n]=(kind?.4+f/500:.8)*(1+.2*h);t.n++; }
   double f0=filt(f); for(int i=0;i<t.n;i++)sum+=t.a[i]; for(int i=0;i<t.n;i++)t.a[i]*=(f0)/sum; return t; }
+// Low piano notes like the real recording in sim/recording: strength of overtones 1 to 15 in dB, measured
+// from its eight notes A0 to A1 (-40 = too weak to measure). There is almost no fundamental.
+static const int REAL_DB[8][15]={
+  {-40,-40,-19,-19,-16,-17,-14,-20,-12,-3,0,-12,-11,-18,-40}, {-40,-25,-11,-5,-11,-6,-2,-16,-1,0,-1,-5,-5,-9,-27},
+  {-30,-26,-6,-6,-14,-1,-3,-17,-1,-1,0,-13,-3,-6,-24}, {-29,-23,-12,-5,-10,0,-9,-21,-8,-5,-13,-13,-11,-11,-24},
+  {-40,-18,0,-16,-8,-1,0,-23,-3,-18,-1,-12,-1,-12,-40}, {-40,-15,-4,-9,-4,-3,0,-22,-13,-14,-7,-11,-3,-3,-21},
+  {-40,-18,0,-13,-12,-3,-9,-29,-15,-12,-7,-17,-21,-11,-14}, {-40,-19,-16,-5,-5,-8,-11,-40,-15,-13,-16,-29,-19,0,-24}};
+// f is the true pitch. rms is the loudness at the start, in ADC steps; the recording's notes were 18 to 56.
+Tone makeReal(double f,double rms){ Tone t; t.f=f; t.n=15; t.noise=3; t.dc=(U()-.5)*20; t.like=true; const int*db=REAL_DB[rand()%8]; double q=0;
+  for(int h=1;h<=15;h++){ int i=h-1; t.a[i]=pow(10,db[i]/20.); q+=t.a[i]*t.a[i]/2; t.ph[i]=U()*2*M_PI; t.fr[i]=h*f*sqrt(1+6.8e-5*h*h); t.dec[i]=.8; }
+  t.amp=rms/sqrt(q); t.rough=.2*rms; return t; }                              // rough: the leftover sound, 14 dB below the note
+
 // Everything that is not the note, as a share of the note's strength (amp), s seconds after the start.
 double background(const Tone&t,double s){ const Room&r=*t.room; double h=2*M_PI*60*s+t.humPh;
   double n=r.air*pink().at(t.where+s)+r.hum*1.2*(sin(h)+.5*sin(2*h+1)+.3*sin(3*h+2));
@@ -61,6 +73,7 @@ void enter(Tone&t,const Room&r,int kind){ static const int gk[]={20,25,30,35,39,
 // The Arduino's reading, 0 to 1023, s seconds after the note is struck.
 int adc(const Tone&t,double s){ double v=0;for(int i=0;i<t.n;i++)v+=t.a[i]*exp(-s*t.dec[i])*sin(2*M_PI*t.fr[i]*s+t.ph[i]);
   if(t.room) v+=background(t,s);
+  if(t.like) v+=t.rough*exp(-.8*s)*(U()+U()+U()-1.5)*2/max(t.amp,1.);
   double r=512+t.dc+(t.amp>0?t.amp:1)*v+(U()-.5)*t.noise; return r<0?0:r>1023?1023:(int)r; }
 
 // Same capture steps as main.cpp: 10-bit reading, minus baseline, scaled into 8 bits.
@@ -68,7 +81,8 @@ int adc(const Tone&t,double s){ double v=0;for(int i=0;i<t.n;i++)v+=t.a[i]*exp(-
 // The .16 is an allowance, in seconds, for the math and screen between frames.
 struct Chain{ Tracker tr; int base=512; uint8_t shift=2; double now=.03; int8_t buf[BUFFER_SIZE];
   float frame(const Tone&t){ double fs=16e6/RANGES[tr.range].ticks; int lo=1023,hi=0; long sum=0;
-    for(int i=0;i<BUFFER_SIZE;i++){int r=adc(t,now+i/fs);lo=min(lo,r);hi=max(hi,r);sum+=r;int v=(r-base)>>shift;buf[i]=v>127?127:v<-127?-127:v;}
+    for(int i=0;i<BUFFER_SIZE;i++){int r=adc(t,now+i/fs)+(t.like?i%2*3:0);   /* the recording's silence flickers by 3 steps from sample to sample */
+      lo=min(lo,r);hi=max(hi,r);sum+=r;int v=(r-base)>>shift;buf[i]=v>127?127:v<-127?-127:v;}
     now+=BUFFER_SIZE/fs+.16; base=sum/BUFFER_SIZE; int p=max(hi-base,base-lo); uint8_t s=p>250?3:p>125?2:p>62?1:0; 
     bool clip=s>shift; shift=s; if(p<QUIET_PEAK/2){tr.reset();return 0;} if(clip)return 0;
     return tr.update(detectPitch(buf,rangeRate(tr.range))); } };
@@ -77,7 +91,7 @@ struct Chain{ Tracker tr; int base=512; uint8_t shift=2; double now=.03; int8_t 
 struct Stat{int n=0,none=0,wrongNote=0,wrongOct=0;vector<double>e;double wait=0;};
 // Plays one note until the tuner answers, for at most 14 frames, and files the answer.
 // r puts it in a room; db then sets how many decibels louder than the room's noise it is.
-void play(double f,int kind,double amp,Stat&s,const Room*r=0,double db=99){ Tone t=make(f,kind,amp);if(db<99)t.amp*=noiseRms(*r)*pow(10,db/20)/noteRms(t);if(r)enter(t,*r,kind);Chain c;s.n++;float g=0;for(int i=0;i<14&&!g;i++)g=c.frame(t);
+void play(double f,int kind,double amp,Stat&s,const Room*r=0,double db=99){ Tone t=kind==2?makeReal(f,amp):make(f,kind,amp);if(db<99)t.amp*=noiseRms(*r)*pow(10,db/20)/noteRms(t);if(r)enter(t,*r,kind);Chain c;s.n++;float g=0;for(int i=0;i<14&&!g;i++)g=c.frame(t);
   if(!g){s.none++;return;} s.wait=max(s.wait,c.now); double ct=1200*log2(g/f),m=ct-1200*round(ct/1200);
   if(fabs(m)>50)s.wrongNote++;else if(fabs(ct)>50)s.wrongOct++;else s.e.push_back(fabs(ct)); }
 // Percentile: p = .5 is the median; 95% of the errors are below p = .95.
@@ -125,8 +139,15 @@ void report(int g){ static const Room LEVELS[]={{"none",0,0,0},ROOMS[0],ROOMS[1]
   for(int db:{30,24,21,18,15,12,9,6,3,0,-6}) line("ratio",db,0,playGroup(g,n,ROOMS[2],100,db));
   int i=0; for(const Room&r:LEVELS){ for(int v:{5,10,20,40,80}) line("grid",i,v,playGroup(g,n,r,v*5.12)); i++; } }
 
+// Low piano notes with the overtones, fading and noise measured in the real recording.
+void real(){ puts("\nLow piano notes like the real recording, A0 to A1");
+  int f=0; for(int i=0;i<300;i++){Tone t=makeReal(100,0);t.amp=0;Chain c;for(int k=0;k<6;k++)if(c.frame(t))f++;}
+  check(f<=9,"silence with the recording's noise: false notes in 1800 frames: "+to_string(f));
+  for(int rms:{56,28,14}){ Stat s; for(int k=1;k<=13;k++)for(int i=0;i<40;i++)play(27.5*pow(2,(k-1+(U()-.5)*.6)/12.),2,rms,s);
+    char w[60]; snprintf(w,60,"loudness %d steps",rms); check(share(s)>=95&&wrong(s)<=2&&pct(s.e,.95)<13,row(w,s)); } }
+
 int main(int ac,char**av){ int N=100;bool verbose=false; string part="all";
-  for(int i=1;i<ac;i++){ if(!strcmp(av[i],"--rc")&&i+2<ac){R1=atof(av[i+1]);C1=atof(av[i+2])*1e-6;i+=2;} else if(!strcmp(av[i],"-v"))verbose=true; else if(!strcmp(av[i],"clean")||!strcmp(av[i],"rooms")||!strcmp(av[i],"volume"))part=av[i]; else if(!strcmp(av[i],"report")&&i+1<ac){srand(seed);report(atoi(av[i+1])&3);return 0;} else {puts("usage: host_test [clean|rooms|volume|report 0..3] [-v] [--rc OHMS MICROFARADS]");return 2;} }
+  for(int i=1;i<ac;i++){ if(!strcmp(av[i],"--rc")&&i+2<ac){R1=atof(av[i+1]);C1=atof(av[i+2])*1e-6;i+=2;} else if(!strcmp(av[i],"-v"))verbose=true; else if(!strcmp(av[i],"clean")||!strcmp(av[i],"real")||!strcmp(av[i],"rooms")||!strcmp(av[i],"volume"))part=av[i]; else if(!strcmp(av[i],"report")&&i+1<ac){srand(seed);report(atoi(av[i+1])&3);return 0;} else {puts("usage: host_test [clean|real|rooms|volume|report 0..3] [-v] [--rc OHMS MICROFARADS]");return 2;} }
   srand(seed); printf("Filter: two stages of %.0f ohm, %.3g uF\n",R1,C1*1e6);
   if(part=="all"||part=="clean"){
   puts("\nNote math"); { Note a=noteFor(440,false),e=noteFor(82.41,true),x=noteFor(1000,true); check(a.key==49&&fabs(a.cents)<.1,"440 Hz is A4"); check(e.key==20&&fabs(e.cents)<1,"82.41 Hz is guitar E2"); check(x.key==0,"1000 Hz is not a guitar string"); check(noteLed(49)==0&&noteLed(48)==11,"LED order A to G#"); }
@@ -143,6 +164,7 @@ int main(int ac,char**av){ int N=100;bool verbose=false; string part="all";
   for(int i=0;i<4;i++){char b[200];snprintf(b,200,"%-8s ok %5.1f%%  no-reading %.1f%% wrong %.1f%%  error median %.1f, 95th pct %.1f cents, slowest %.1f s",zn[i],100.*z[i].e.size()/z[i].n,100.*z[i].none/z[i].n,100.*(z[i].wrongNote+z[i].wrongOct)/z[i].n,pct(z[i].e,.5),pct(z[i].e,.95),z[i].wait);
     if(i<3)check(z[i].e.size()>=need[i]*z[i].n&&pct(z[i].e,.95)<10,b);else printf("  INFO %s (not a pass/fail target)\n",b);}
   }
+  if(part=="all"||part=="real")real();
   if(part=="all"||part=="rooms")rooms();
   if(part=="all"||part=="volume")volume();
   printf("\n%s\n",fails?"FAILED":"ALL PASSED");return fails?1:0; }

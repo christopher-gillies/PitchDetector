@@ -190,6 +190,7 @@ int main(int ac, char **av) {
     while (amp_.on) run(.001);                 /* start listening between clicks */
     memset(&amp_, 0, sizeof amp_);
     for (int j = 0; j < 62 && amp_.beats < 9; j++) run(.1);
+    while (amp_.on) run(.001);                 /* let the last click finish before measuring its tone */
     double sum = 0, worst = 0, want = 60. / bpm_; int n = amp_.beats - 1;
     if (n > 0) sum = (amp_.beat[n] - amp_.beat[0]) / n;
     for (int j = 0; j < n; j++) worst = fmax(worst, fabs(amp_.beat[j+1] - amp_.beat[j] - want));

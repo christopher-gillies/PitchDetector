@@ -236,7 +236,7 @@ PAGES.append(('Software: overview, build and upload',
  + note('<b>Upload fails?</b> Older Nano clones need <code>board = nanoatmega328</code> in <code>platformio.ini</code>. Close the monitor first, and try another USB cable. '
         '“Permission denied” on Linux: run <code>sudo usermod -aG dialout $USER</code>, then log out and back in.')
  + '<h2>How it works</h2><p>The program reads the knob, does one pass of the tuner or the metronome, and starts again.</p>'
- + '<p class="lab"><b>Tuner</b> (knob fully left)</p>' + FLOW('Record 591 samples from the microphone', 'Find the frequency by autocorrelation', 'Check it fits the sampling speed', 'Name the note, work out cents', 'Update the screen')
+ + '<p class="lab"><b>Tuner</b> (knob fully left)</p>' + FLOW('Record 593 samples from the microphone', 'Find the frequency by autocorrelation', 'Check it fits the sampling speed', 'Name the note, work out cents', 'Update the screen')
  + '<p class="lab"><b>Metronome</b> (knob turned right)</p>' + FLOW('Turn the knob position into a speed', 'Wait until the beat is due', 'Send the click to the amp', 'Move the block on the screen')
  + '<ul><li><b>Autocorrelation:</b> the recording is compared with a delayed copy of itself. The delay at which they line up is one wave, which gives the frequency. Page 8 explains it.</li>'
    '<li><b>Low and high notes:</b> there are five sampling speeds. It starts at the fastest and steps down until the note fits.</li>'
@@ -259,7 +259,7 @@ PAGES.append(('Software: finding the frequency by autocorrelation',
  '<div class="wide">' + draw.wave() + '</div><ul>' + ''.join(f'<li><b>{a}</b> {b}</li>' for a, b in [
     ('Slide.', 'Take 512 samples of the recording and compare them with the samples a little later: 8 later, then 9, and so on up to 78.'),
     ('Score.', 'Multiply the two sets sample by sample and add up the results. Where they rise and fall together, the total is large; where one rises as the other falls, it is negative. Dividing by the loudness makes a perfect match 100% for loud and soft notes alike.'),
-    ('Take the first strong peak.', 'The sound also matches after 2 waves, 3 waves and so on, so picking the highest peak could land an octave or more too low. The program takes the first peak that reaches 93% of the best one. If the best is under 80%, there is no clear note.'),
+    ('Take the first strong peak.', 'The sound also matches after 2 waves, 3 waves and so on, so picking the highest peak could land an octave or more too low. The program takes the first peak that reaches 87% of the best one. If the best is under 80%, there is no clear note.'),
     ('Measure between samples.', 'One wave is rarely a whole number of samples. A parabola through the peak and its two neighbors finds the true top. Here, 27 samples alone would read 888 Hz, 17 cents sharp. The parabola gives 27.26 samples: 880.1 Hz.'),
     ('Five sampling speeds.', 'One wave has to be 8 to 78 samples long to be found, so low notes need slower sampling.')])
  + '</ul><p class="lab">The code is <code>detectPitch()</code> in <code>src/pitch.h</code>.</p>'))
