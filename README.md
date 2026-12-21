@@ -113,14 +113,14 @@ The program does one job at a time, chosen by the knob. The main loop reads the 
 ### How the tuner finds a note
 
 1. **Record.** A timer starts each microphone reading at an exact rate. Loud and soft sounds are scaled to fit 8 bits.
-2. **Find the pitch.** A copy of the recording is slid along it by 8 to 78 samples, and each distance is scored for how well it matches (autocorrelation). A note repeats once per wave, so the first strong match gives the length of one wave ([details below](#how-it-finds-the-wavelength)).
+2. **Find the frequency by autocorrelation.** The recording is compared with a copy of itself delayed by 8 to 78 samples. A note repeats once per wave, so the first strong match gives the length of one wave, and that gives the frequency ([details below](#finding-the-frequency-by-autocorrelation)).
 3. **Check the range.** Low notes need slow sampling and high notes fast sampling, so there are five rates from 2,048 to 23,988 samples per second. It starts at the fastest and steps down until the note fits, then stays there.
 4. **Name the note.** The frequency is turned into the nearest piano key, or the nearest of the six guitar strings, and an error in cents.
 5. **Show it.** Only the parts of the screen that changed are redrawn. The reading also goes out over USB serial.
 
-### How it finds the wavelength
+### Finding the frequency by autocorrelation
 
-A steady note is one wave repeated over and over. If you know how long one wave lasts, you know the frequency.
+The tuner finds the frequency by **autocorrelation**, which means comparing a sound with a delayed copy of itself. A steady note is one wave repeated over and over, so the copy lines up with the original when the delay is exactly one wave. The length of that delay gives the frequency.
 
 ![Worked example for the note A5: sliding the sound, scoring each distance, and the resulting frequency](hardware/finding-the-wavelength.svg)
 

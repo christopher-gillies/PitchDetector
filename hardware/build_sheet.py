@@ -236,9 +236,9 @@ PAGES.append(('Software: overview, build and upload',
  + note('<b>Upload fails?</b> Older Nano clones need <code>board = nanoatmega328</code> in <code>platformio.ini</code>. Close the monitor first, and try another USB cable. '
         '“Permission denied” on Linux: run <code>sudo usermod -aG dialout $USER</code>, then log out and back in.')
  + '<h2>How it works</h2><p>The program reads the knob, does one pass of the tuner or the metronome, and starts again.</p>'
- + '<p class="lab"><b>Tuner</b> (knob fully left)</p>' + FLOW('Record 591 samples from the microphone', 'Find how long one wave is', 'Check it fits the sampling speed', 'Name the note, work out cents', 'Update the screen')
+ + '<p class="lab"><b>Tuner</b> (knob fully left)</p>' + FLOW('Record 591 samples from the microphone', 'Find the frequency by autocorrelation', 'Check it fits the sampling speed', 'Name the note, work out cents', 'Update the screen')
  + '<p class="lab"><b>Metronome</b> (knob turned right)</p>' + FLOW('Turn the knob position into a speed', 'Wait until the beat is due', 'Send the click to the amp', 'Move the block on the screen')
- + '<ul><li><b>Finding the pitch:</b> the recording is slid along itself until it matches. That distance is one wave. Page 8 explains it.</li>'
+ + '<ul><li><b>Autocorrelation:</b> the recording is compared with a delayed copy of itself. The delay at which they line up is one wave, which gives the frequency. Page 8 explains it.</li>'
    '<li><b>Low and high notes:</b> there are five sampling speeds. It starts at the fastest and steps down until the note fits.</li>'
    '<li><b>Steady beat:</b> each beat is timed from when the last one was due, so small delays never add up.</li></ul>'
  + '<div class="two"><div><h2>Files</h2><table class="n">' + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in [
@@ -254,8 +254,8 @@ PAGES.append(('Software: overview, build and upload',
     ('-DTFT_ROTATION=3', 'If the picture is upside down'),
     ('-DCLOCK_CAL=0.99548f', 'If a true 440 Hz tone reads 442: true ÷ displayed')]) + '</table>'))
 
-PAGES.append(('Software: how it finds the wavelength',
- 'A steady note is one wave repeated over and over. If you know how long one wave lasts, you know the frequency. This is a worked example for the note A5.',
+PAGES.append(('Software: finding the frequency by autocorrelation',
+ 'Autocorrelation means comparing a sound with a delayed copy of itself. A steady note is one wave repeated over and over, so the copy lines up when the delay is exactly one wave. That delay gives the frequency. This is a worked example for the note A5.',
  '<div class="wide">' + draw.wave() + '</div><ul>' + ''.join(f'<li><b>{a}</b> {b}</li>' for a, b in [
     ('Slide.', 'Take 512 samples of the recording and compare them with the samples a little later: 8 later, then 9, and so on up to 78.'),
     ('Score.', 'Multiply the two sets sample by sample and add up the results. Where they rise and fall together, the total is large; where one rises as the other falls, it is negative. Dividing by the loudness makes a perfect match 100% for loud and soft notes alike.'),

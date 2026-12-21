@@ -1,7 +1,7 @@
 // pitch.h - pitch detection shared by the firmware AND the simulator.
 // No Arduino calls in here, so the desktop tests run exactly this code.
 //
-// How a pitch is found:
+// How a pitch is found, by autocorrelation (comparing the sound with a delayed copy of itself):
 //   1. Take 591 samples of sound (BUFFER_SIZE).
 //   2. Slide the sound along itself by 8, 9, 10 ... 78 samples ("lags", called tau) and score how
 //      well it matches. A steady note repeats, so it matches best when slid by one whole wave.

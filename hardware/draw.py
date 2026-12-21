@@ -272,7 +272,7 @@ def sch(nano):
     for yy,a,b in((855,'D4','LRC'),(895,'D3','BCLK'),(935,'D5','DIN')): s+=L([(480,yy),(560,yy)])+T(472,yy+5,a,14,'end')+T(567,yy+5,b,13)
     s+=T(722,868,'+',16,'end','700')+T(722,928,'−',16,'end','700')+L([(730,862),(850,862),(850,880)])+L([(730,922),(850,922),(850,905)])+R(838,878,24,30,'#fff','#111',0,2.2)+f'<path d="M862,878 L890,856 V930 L862,908 Z" fill="#fff" stroke="#111" stroke-width="2.2"/>'+T(905,888,'LS1',16,w='700')+T(905,907,'Speaker, 4–8 Ω',14)
     return svg(1330,1030,s)
-# ---------- how the wavelength is found: the same math as detectPitch() in src/pitch.h, on a made-up note
+# ---------- autocorrelation, worked example: the same math as detectPitch() in src/pitch.h, on a made-up note
 RATE=16e6/667   # the fastest sample rate
 def example():  # returns the samples, the score at each lag, and the chosen peak (lag, height)
     x=[round(62*math.sin(p)+34*math.sin(2*p+.9)+22*math.sin(3*p+2)) for p in(2*math.pi*880*i/RATE for i in range(591))]
@@ -312,7 +312,7 @@ def flow():     # one pass of loop() in src/main.cpp
         (a,b),(x,y)=p[-2:]; q=math.atan2(y-b,x-a); h=[(x-9*math.cos(q+k),y-9*math.sin(q+k)) for k in(.45,-.45)]
         return L(p,r=8)+f'<path d="M{x},{y} L{h[0][0]:.1f},{h[0][1]:.1f} L{h[1][0]:.1f},{h[1][1]:.1f} Z" fill="#111"/>'
     X=[270,438,606,774,942]; top,bot=76,226; k=(88,151)
-    for x,t in zip(X,(('Record 591','samples'),('Find the','pitch'),('Check the','range'),('Nearest note','and cents'),('Update the','screen'))): s+=box(x,top,*t)
+    for x,t in zip(X,(('Record 591','samples'),('Find frequency by','autocorrelation'),('Check the','range'),('Nearest note','and cents'),('Update the','screen'))): s+=box(x,top,*t)
     for a,b in zip(X,X[1:]): s+=arrow([(a+68,top),(b-68,top)])
     s+=box(*k,'Read the knob','on A1','#fff4d6')+arrow([(k[0],123),(k[0],top),(202,top)])+arrow([(k[0],179),(k[0],bot),(202,bot)])
     s+=T(97,64,'fully left',13)+T(97,248,'turned right',13)
