@@ -1,0 +1,9 @@
+start,end,note,key,hz,source
+2308,4460,A0,1,27.50,original
+5095,7055,B0,3,30.87,original
+7562,9586,C1,4,32.70,inferred
+10111,12263,D1,6,36.71,inferred
+12681,14897,E1,8,41.20,inferred
+15305,17073,F1,9,43.65,inferred
+17573,19277,G1,11,49.00,inferred
+19812,21795,A1,13,55.00,inferred

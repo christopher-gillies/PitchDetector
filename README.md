@@ -217,6 +217,25 @@ It tests the Uno and Nano builds in six jobs, as many at once as your computer h
 
 `python3 sim/performance_report.py` runs it again and rewrites the report.
 
+### Example recording: a real piano
+
+`sim/recording/` holds a real piano playing A0, B0, C1, D1, E1, F1, G1 and A1 into the microphone (10.6 seconds, recorded December 2025).
+
+| File | What it holds |
+|---|---|
+| `piano-a0-a1.txt` | The sound: one 8-bit reading (0 to 255, resting near 128) per line, 2,049 per second |
+| `labels.csv` | The true notes: first sample, end sample (not included), note, piano key number and frequency |
+| `classification.csv` | What `src/pitch.h` answered for each 591-sample frame, next to the label |
+
+In the `source` column of `labels.csv`, `original` notes (A0, B0) were labeled when the recording was analyzed. `inferred` notes were labeled later from the measured pitch and the order of the scale, so they are not an independent check. All start and end points were set from the loudness.
+
+Of the 44 frames that lie fully inside a note, 39 are right, none are wrong and 5 give no reading (the start of B0 and C1). Frames that touch the edge of a note are not scored. The recording has one sample rate, so this tests only the slowest range, without the range search or automatic volume.
+
+```sh
+g++ -O2 -Wall -o build/recording_test sim/recording_test.cpp -lm
+./build/recording_test sim/recording > sim/recording/classification.csv
+```
+
 **What the simulations cannot check:** your wiring, voltages, the level shifter, the real microphone and room noise, how loud the speaker is, or your board's clock error (see [Calibration](#calibration)). Use the meter checks in the build sheet for the wiring.
 
 ```sh
