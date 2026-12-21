@@ -4,6 +4,18 @@
 // Metronome: knob on A1 (fully left = tuner), clicks through a MAX98357A I2S amp on D3, D4, D5.
 // Mode: D2 open = piano (all notes), D2 wired to GND = guitar (nearest of 6 strings).
 // Serial (115200): send 'g' for guitar, 'p' for piano, 'a' to follow the D2 pin again.
+//
+// How it runs: loop() reads the knob, then does one pass of the metronome or one pass of the tuner.
+//   Tuner pass:     capture() -> detectPitch() -> Tracker -> noteFor() -> show()
+//   Metronome pass: if the beat is due, click() and move the block; else update the speed shown
+// The pitch math is in pitch.h, so it can also be tested on a desktop computer.
+//
+// Shared hardware (only one mode runs at a time):
+//   Timer0  Arduino's millis()
+//   Timer1  tuner: starts each audio sample. Metronome: the beat clock
+//   Timer2  metronome: the amp's bit clock on D3
+//   ADC     tuner: microphone on A0, by interrupt. Knob on A1, read between passes
+//   SPI     the screen, on D11 and D13
 #include <Arduino.h>
 #include <Adafruit_ST7735.h>
 #include "pitch.h"
@@ -26,6 +38,7 @@ static Tracker tracker;
 
 // ---- Audio capture: fill one buffer, stop, then do the math -------------
 static int8_t buffer[BUFFER_SIZE];
+// volatile: the interrupt routines change these while the main code watches them.
 static volatile uint16_t count;
 static volatile bool full;
 static volatile int16_t lowest, highest;
@@ -33,6 +46,7 @@ static volatile int32_t total;
 static int16_t baseline = 512;  // resting level, re-measured every frame
 static uint8_t shift = 2;       // scales the 10-bit reading into 8 bits; small = more gain
 
+// Timer1 fires at the sample rate and starts a reading. ADC_vect runs when the reading is ready.
 ISR(TIMER1_COMPA_vect) { ADCSRA |= _BV(ADSC); }   // start one reading
 
 ISR(ADC_vect) {
@@ -46,6 +60,9 @@ ISR(ADC_vect) {
   if (++count >= BUFFER_SIZE) { full = true; TIMSK1 = 0; }
 }
 
+// Records BUFFER_SIZE samples at the chosen range's rate and waits until they are all in.
+// Nothing else happens meanwhile: the chip has no time to spare, and too little memory for
+// a second buffer.
 static void capture(uint8_t range) {
   Serial.flush();               // no serial interrupts while sampling
   uint16_t ticks = RANGES[range].ticks;
@@ -53,7 +70,7 @@ static void capture(uint8_t range) {
   // inside one sample period, or samples are silently dropped and notes read sharp.
   uint8_t div = ticks > 1900 ? 7 : 5;   // 128 or 32
   count = 0; full = false; lowest = 1023; highest = 0; total = 0;
-  TCCR1A = 0; TCCR1B = 0; TCNT1 = 0;
+  TCCR1A = 0; TCCR1B = 0; TCNT1 = 0;                       // stop and clear the timer
   OCR1A = ticks - 1;
   TIFR1 = _BV(OCF1A); TIMSK1 = _BV(OCIE1A);
   ADMUX = _BV(REFS0);           // 5 V reference, input A0
@@ -68,6 +85,7 @@ static float listen(bool &quiet) {
   capture(tracker.range);
   baseline = total / BUFFER_SIZE;
   int16_t peak = max(highest - baseline, baseline - lowest);
+  // Automatic volume: pick how far to scale the next frame down so it just fits in 8 bits.
   uint8_t next = peak > 250 ? 3 : peak > 125 ? 2 : peak > 62 ? 1 : 0;
   bool clipped = next > shift;
   shift = next;
@@ -102,10 +120,10 @@ static uint8_t knobTempo() {
   const uint8_t STEPS = (MAX_BPM - MIN_BPM) / STEP_BPM + 1, WIDTH = 960 / STEPS, SLACK = 6;
   static bool on = false;
   static int16_t step = -1;
-  int16_t raw = readKnob();
+  int16_t raw = readKnob();     // 1023 = fully left, 0 = fully right
   if (raw > 1000) on = false; else if (raw < 980) on = true;
   if (!on) { step = -1; return 0; }
-  int16_t turned = max(970 - raw, 0);
+  int16_t turned = max(970 - raw, 0);   // how far right of the starting point
   if (step < 0 || turned < step * WIDTH - SLACK || turned >= (step + 1) * WIDTH + SLACK)
     step = min(turned / WIDTH, STEPS - 1);
   return MIN_BPM + step * STEP_BPM;
@@ -128,12 +146,15 @@ static void startBeatClock() { TIMSK1 = 0; TCCR1A = 0; TCCR1B = _BV(CS12) | _BV(
 #define WAKE_FRAMES 80          // the amp needs up to 7.5 ms to wake
 #define CLICK_FRAMES 240        // 30 ms, fading out
 
+// Sends one click. I2S is a stream of 16-bit samples, highest bit first, left then right. The amp
+// reads DIN each time BCLK goes up, and LRC says which side the word belongs to.
+// Takes about 41 ms with interrupts off, so millis() falls behind. The beat uses Timer1 instead.
 static void click() {
   static const int8_t WAVE[8] = { 0, 90, 127, 90, 0, -90, -127, -90 };   // 1008 Hz
   uint8_t rest = PORTD & ~(_BV(I2S_LRC) | _BV(I2S_DIN));
   uint16_t loud = 0;            // fades to 0
   int16_t sample = 0;
-  TCCR2B = 0; TCCR2A = 0; TCNT2 = 0; OCR2A = 61; OCR2B = 30;
+  TCCR2B = 0; TCCR2A = 0; TCNT2 = 0; OCR2A = 61; OCR2B = 30;   // 62 steps: 31 high, 31 low
   cli();                        // one interrupt would miss a bit
   TIFR2 = _BV(OCF2B);
   TCCR2A = _BV(COM2B1) | _BV(WGM21) | _BV(WGM20);
@@ -154,7 +175,7 @@ static void click() {
     }
     if (f == WAKE_FRAMES) loud = (uint16_t)CLICK_VOLUME << 8;
     sample = WAVE[f & 7] * (int16_t)(uint8_t)(loud >> 8);
-    loud -= loud >> 5;
+    loud -= loud >> 5;          // 1/32 softer each time: a natural fade
   }
   TCCR2A = 0; TCCR2B = 0;       // no clock: the amp goes to standby
   PORTD = rest;
@@ -162,10 +183,12 @@ static void click() {
 }
 
 static const char NAMES[12][3] PROGMEM = { "A","A#","B","C","C#","D","D#","E","F","F#","G","G#" };
+// The octave number goes up at C, not at A: B3 is followed by C4.
 static uint8_t octave(int16_t key) { return (key + 8) / 12; }
 
 // ---- Display (160 x 128) ---------------------------------------------------
 // Only what changed is redrawn. Never call these while capture() is running.
+// Colors are 16-bit: 5 bits red, 6 green, 5 blue.
 #define BLACK 0x0000
 #define WHITE 0xFFFF
 #define GRAY 0x7BEF
@@ -175,6 +198,7 @@ static uint8_t octave(int16_t key) { return (key + 8) / 12; }
 #define METER_Y 74
 #define METER_X(c) (80 + (int16_t)lroundf((c) * 1.4f))   // -50..50 cents -> 10..150
 
+// Sets position, size (1 = 6x8 pixels per letter) and color for the next print.
 static void at(int16_t x, int16_t y, uint8_t size, uint16_t color) {
   tft.setCursor(x, y); tft.setTextSize(size); tft.setTextColor(color, BLACK);
 }
@@ -187,6 +211,7 @@ static void printNumber(float v, uint8_t width, uint8_t decimals) {   // right-a
   tft.print(dtostrf(v, width, decimals, b));
 }
 
+// The parts of the tuner screen that never change.
 static void drawBackground() {
   tft.fillScreen(BLACK);
   at(118, 2, 1, GRAY); tft.print(F("A4=")); tft.print((int)A4_HZ);
@@ -197,6 +222,7 @@ static void drawBackground() {
   tft.fillRect(METER_X(-IN_TUNE_CENTS), METER_Y + 16, METER_X(IN_TUNE_CENTS) - METER_X(-IN_TUNE_CENTS) + 1, 3, GREEN);
 }
 
+// The big letter, with its sharp sign and octave number.
 static void drawNote(int16_t key, uint16_t color) {
   char sharp = pgm_read_byte(&NAMES[noteLed(key)][1]);
   at(6, 16, 6, color); tft.print((char)pgm_read_byte(&NAMES[noteLed(key)][0]));
@@ -231,6 +257,7 @@ static void drawFooter(int16_t key, bool guitar) {
 static int16_t shownKey = 0;    // note on the screen, 0 = none yet
 static uint16_t shownColor = 0;
 
+// Clears the last reading and shows GUITAR or PIANO.
 static void showMode(bool guitar) {
   shownKey = 0; shownColor = 0;
   at(4, 2, 1, WHITE); tft.print(guitar ? F("GUITAR") : F("PIANO "));
@@ -242,7 +269,7 @@ static void showMode(bool guitar) {
   drawStatus(F("PLAY NOTE"), GRAY);
 }
 
-// blue = flat (tighten), green = in tune, red = sharp (loosen)
+// Shows a reading. blue = flat (tighten), green = in tune, red = sharp (loosen)
 static void show(const Note &n, float hz, bool guitar) {
   bool ok = fabsf(n.cents) <= IN_TUNE_CENTS;
   uint16_t color = ok ? GREEN : n.cents < 0 ? BLUE : RED;
@@ -270,6 +297,7 @@ static void showFaded() {       // the note stopped: keep it readable, in gray
   shownColor = GRAY;
 }
 
+// One line on serial, e.g. "E2  82.41 Hz  +0.1 cents". The simulated-chip test reads this too.
 static void report(const Note &n, float hz) {
   Serial.print((const __FlashStringHelper *)NAMES[noteLed(n.key)]);
   Serial.print(octave(n.key));
@@ -278,6 +306,7 @@ static void report(const Note &n, float hz) {
   Serial.print(n.cents, 1); Serial.println(F(" cents"));
 }
 
+// Guitar or piano? A letter sent over serial wins over the D2 pin.
 static char forced = 'a';
 static bool guitarMode() {
   while (Serial.available()) {
@@ -295,6 +324,7 @@ static void drawMetronome() {
   at(11, 119, 1, GRAY); tft.print(F("Knob fully left: tuner"));
 }
 
+// The speed in large digits, with its musical name below.
 static void drawTempo(uint8_t bpm) {
   at(17, 18, 7, WHITE); printNumber(bpm, 3, 0);
   const __FlashStringHelper *name = bpm < 60 ? F("Largo") : bpm < 76 ? F("Adagio") : bpm < 108 ? F("Andante")
@@ -307,6 +337,7 @@ static void drawTempo(uint8_t bpm) {
   at(80 - w / 2, 101, 2, GREEN); tft.print(name);
 }
 
+// The block that jumps from side to side on each beat.
 static void drawBeat(bool right, uint16_t color) { tft.fillRect(right ? 126 : 14, 80, 20, 16, color); }
 
 // One pass: play the beat if it is due, else use the spare time to follow the knob.
@@ -320,9 +351,10 @@ static void metronome(uint8_t bpm, bool starting) {
     shownBpm = 0; part = 0; side = false; last = TCNT1;
   }
   uint16_t wait = TICKS_PER_MINUTE / bpm;
-  uint16_t passed = TCNT1 - last;
+  uint16_t passed = TCNT1 - last;               // still right when the timer wraps past 65535
   if (passed >= wait) {
     click();
+    // Count from when the beat was due, not from now, so small delays never add up.
     if (passed - wait > 1000) last += passed;     // the knob jumped to a faster speed
     else {
       last += wait;
@@ -348,10 +380,11 @@ void setup() {
   Serial.println(F("Tuner ready"));
 }
 
+// One pass of the metronome or of the tuner, depending on the knob.
 void loop() {
   static uint32_t lastHeard = 0;
-  static int8_t shownMode = -1;
-  static uint8_t bpm = 0;
+  static int8_t shownMode = -1;         // -1 = draw the mode again
+  static uint8_t bpm = 0;               // 0 = tuner
   uint8_t before = bpm;
   bpm = knobTempo();
   if (bpm) { metronome(bpm, !before); return; }

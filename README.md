@@ -18,7 +18,7 @@ A tuner for guitar and piano, and a metronome, on an Arduino Uno or Nano (ATmega
 
 ![Arduino Nano breadboard layout](hardware/nano-breadboard.png)
 
-**Printable step-by-step build sheet:** [`hardware/build-sheet.pdf`](hardware/build-sheet.pdf). Six pages with a box to tick for every part, wire and check. `python3 hardware/build_sheet.py` regenerates it.
+**Printable step-by-step build sheet:** [`hardware/build-sheet.pdf`](hardware/build-sheet.pdf). Seven pages with a box to tick for every part, wire and check; the last one covers the software. `python3 hardware/build_sheet.py` regenerates it.
 
 This compact layout uses two half-size breadboards. The Nano, screen and amp plug straight in, and only the speaker hangs on wires. Five of the screen's pins share rows with the level shifter, so they need no jumpers.
 
@@ -104,11 +104,109 @@ Designed for A0 to C7 (27.5 to 2093 Hz). Above about C♯7 it gives no reading o
 
 Many boards' clocks are off by up to about 0.5% (9 cents). Play a true 440 Hz tone; if it reads 442, add `build_flags = -DCLOCK_CAL=0.99548f` (true ÷ displayed) to `platformio.ini`. Do this once per board.
 
-## Build and test
+## Software overview
 
-```sh
-pio run -e uno -t upload    # or -e nano
-./run_tests.sh                          # run before every push
+The program does one job at a time, chosen by the knob. The main loop reads the knob, then does one pass of the tuner or of the metronome.
+
+```mermaid
+flowchart LR
+  K[Read knob on A1] -->|fully left| C[Record 591 samples from A0]
+  C --> D[Find the pitch]
+  D --> R[Check the range]
+  R --> N[Nearest note and cents]
+  N --> S[Update the screen]
+  S --> K
+  K -->|turned right| B{Beat due?}
+  B -->|yes| P[Play click, move block]
+  B -->|no| V[Show speed if it changed]
+  P --> K
+  V --> K
 ```
 
-The firmware test needs simavr: `sudo apt install g++ libsimavr-dev libelf-dev`.
+**How the tuner finds a note**
+
+1. **Record.** A timer starts each microphone reading at an exact rate. Loud and soft sounds are scaled to fit 8 bits.
+2. **Find the pitch.** The recording is slid along itself, 8 to 78 samples at a time, and scored for how well it matches (autocorrelation). A note repeats once per wave, so the first strong match gives the length of one wave. Frequency = sample rate ÷ that length.
+3. **Check the range.** Low notes need slow sampling and high notes fast sampling, so there are five rates from 2,048 to 23,988 samples per second. It starts at the fastest and steps down until the note fits, then stays there.
+4. **Name the note.** The frequency is turned into the nearest piano key, or the nearest of the six guitar strings, and an error in cents.
+5. **Show it.** Only the parts of the screen that changed are redrawn. The reading also goes out over USB serial.
+
+**How the metronome keeps time**
+
+- Timer1 counts in 64 µs steps. Each beat is timed from when the last one was due, so small delays never add up.
+- The ATmega328P has no I2S output for the amp, so Timer2 makes the steady bit clock on `D3` while the program sets the data on `D5` and `D4`. Interrupts are off for the 41 ms this takes.
+
+| File | What it does |
+|---|---|
+| `src/main.cpp` | Recording, screen, knob, metronome and main loop |
+| `src/pitch.h` | Pitch detection and note math. No Arduino code, so it also runs in the desktop test |
+| `platformio.ini` | Board and library settings |
+| `run_tests.sh` | Runs every test |
+| `sim/` | The [tests and simulator](#simulation-overview) |
+| `hardware/` | Diagrams, build sheet and the scripts that draw them |
+
+| Chip part | Tuner | Metronome |
+|---|---|---|
+| Timer1 | Starts each microphone reading | Beat clock |
+| Timer2 | Not used | Bit clock for the amp |
+| ADC | Microphone (`A0`) and knob (`A1`) | Knob (`A1`) |
+| SPI | Screen | Screen |
+
+It uses 73% of the Uno's program space (77% on the Nano) and 58% of the memory.
+
+## Build and upload
+
+Install [PlatformIO](https://platformio.org/install/cli) once, for example with `pipx install platformio`. Then, in the project folder:
+
+```sh
+pio run -e nano                 # build only (use -e uno for an Uno)
+pio run -e nano -t upload       # build and upload over USB
+pio device monitor              # watch the readings; Ctrl+C to stop
+```
+
+- Upload fails on a Nano clone? Set `board = nanoatmega328` in `platformio.ini`.
+- "Permission denied" on Linux? Run `sudo usermod -aG dialout $USER`, then log out and back in.
+
+## Simulation overview
+
+`./run_tests.sh` checks the software with no hardware connected. Run it before every push.
+
+| | 1. Desktop test | 2. Simulated chip |
+|---|---|---|
+| File | `sim/host_test.cpp` | `sim/firmware_test.c` |
+| Runs | The real `pitch.h`, on your computer | The real compiled program, on a simulated ATmega328P ([simavr](https://github.com/buserror/simavr)) |
+| Good for | Accuracy over thousands of notes | Timing, screen, knob, sound and memory |
+
+**1. Desktop test.** It invents notes with overtones, fading, noise and the effect of the R1, R2, C1, C2 filter, and turns them into the readings the Arduino would see. It plays 1,800 guitar notes, 8,800 piano notes (100 per key) and 1,800 frames of noise.
+
+| Must pass | Read correctly | 95% of errors under |
+|---|---|---|
+| Each guitar string | 98% | 5 cents |
+| Piano A0 to G♯1 | 90% | 10 cents |
+| Piano A1 to C5 | 97% | 10 cents |
+| Piano C♯5 to C7 | 95% | 10 cents |
+
+Notes above C7 are reported but not required to pass.
+
+**2. Simulated chip.** The test plays the part of everything wired to the chip:
+
+- **Microphone:** feeds 13 notes from A0 to C7 into `A0`. Each must be named correctly and be within 5 cents.
+- **Screen:** rebuilds the picture from the bytes sent and checks that nothing is drawn outside it. The example screens at the top of this page were made this way.
+- **Knob:** turns `A1` to five positions and checks the speed, including that a tiny movement does not change it.
+- **Speaker amp:** decodes the sound data. Beats must be within 2 ms, the click must be about 1,008 Hz, and no bits may be lost or late.
+- **Memory:** reports how close the stack comes to the variables.
+
+It tests the Uno and Nano builds, tuner and metronome, as four jobs at once, in about a minute.
+
+**What it cannot check:** your wiring, voltages, the level shifter, the real microphone and room noise, how loud the speaker is, or your board's clock error (see [Calibration](#calibration)). Use the meter checks in the build sheet for the wiring.
+
+```sh
+sudo apt install g++ libsimavr-dev libelf-dev   # once
+./run_tests.sh
+./run_tests.sh -v                               # also list every piano key
+./run_tests.sh --rc 1000 0.1                    # try another filter: ohms, microfarads
+
+# save the simulated screens as pictures, after a run
+mkdir -p build/shots
+./build/firmware_test .pio/build/uno/firmware.elf all build/shots
+```

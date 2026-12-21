@@ -121,7 +121,7 @@ sch = draw.sch(1)
 PAGES = []
 PAGES.append(('Tuner and metronome: build sheet',
  'Arduino Nano on two half-size breadboards. Work through the pages in order and tick each box as you go. '
- 'Page 1: parts. 2: board 1. 3: board 2. 4: joining the boards. 5: checks with a meter. 6: screen, speaker and first run.',
+ 'Page 1: parts. 2: board 1. 3: board 2. 4: joining the boards. 5: checks with a meter. 6: screen, speaker and first run. 7: software.',
  f'<div class="sch">{sch}</div><h2>Step 1. Gather the parts</h2><div class="two"><div>' + table(('Part', 'Details'), [
     ('Arduino Nano', 'Header pins fitted; 5 V, ATmega328P'),
     ('Breadboards', '2 half-size, 30 rows each'),
@@ -139,7 +139,7 @@ PAGES.append(('Tuner and metronome: build sheet',
     ('Multimeter', 'For the checks on page 5'),
     ('USB cable', 'One that carries data, not only power')], 'n') + '</div></div><h2>Step 2. Load the code on the bare Nano</h2>'
  + table(('Do this', ''), [
-    ('Upload', 'Nothing connected but USB. In the project folder: <code>pio run -e nano -t upload</code>. If it fails, set <code>board = nanoatmega328</code> in <code>platformio.ini</code>.'),
+    ('Upload', 'Nothing connected but USB. In the project folder: <code>pio run -e nano -t upload</code>. If it fails, see page 7.'),
     ('<b>Unplug</b>', 'Take the USB cable out. It stays out until page 5.')], 'n')))
 
 PAGES.append(('Step 3. Board 1: Nano, microphone and knob',
@@ -221,6 +221,39 @@ PAGES.append(('Step 7. Screen, speaker and first run',
     ('No clicks', 'Wires 22, 26, 31, 32 and 33, and the terminal screws'),
     ('Knob works backwards', 'Swap wires 8 and 9')]) + '</table>'))
 
+FLOW = lambda *steps: '<div class="flow">' + '<b>→</b>'.join(f'<span>{s}</span>' for s in steps) + '</div>'
+PAGES.append(('Software: overview, build and upload',
+ 'You need this page for step 2, and again if you ever change the code.',
+ '<h2>Build and upload</h2><p>In a terminal, with only the USB cable connected to the Nano:</p><table class="cmd">'
+ + ''.join(f'<tr><td><code>{a}</code></td><td>{b}</td></tr>' for a, b in [
+    ('pipx install platformio', 'Once per computer, if <code>pio</code> is not installed'),
+    ('git clone https://github.com/christopher-gillies/PitchDetector.git', 'Once, to get the code'),
+    ('cd PitchDetector', 'Go to the project folder'),
+    ('pio run -e nano', 'Build only'),
+    ('<b>pio run -e nano -t upload</b>', '<b>Build and upload.</b> Ends with SUCCESS'),
+    ('pio device monitor', 'Watch the readings. Ctrl+C stops it'),
+    ('./run_tests.sh', 'Test on a simulated chip (setup is in the README)')]) + '</table>'
+ + note('<b>Upload fails?</b> Older Nano clones need <code>board = nanoatmega328</code> in <code>platformio.ini</code>. Close the monitor first, and try another USB cable. '
+        '“Permission denied” on Linux: run <code>sudo usermod -aG dialout $USER</code>, then log out and back in.')
+ + '<h2>How it works</h2><p>The program reads the knob, does one pass of the tuner or the metronome, and starts again.</p>'
+ + '<p class="lab"><b>Tuner</b> (knob fully left)</p>' + FLOW('Record 591 samples from the microphone', 'Find how long one wave is', 'Check it fits the sampling speed', 'Name the note, work out cents', 'Update the screen')
+ + '<p class="lab"><b>Metronome</b> (knob turned right)</p>' + FLOW('Turn the knob position into a speed', 'Wait until the beat is due', 'Send the click to the amp', 'Move the block on the screen')
+ + '<ul><li><b>Finding the pitch:</b> the recording is slid along itself until it matches. That distance is one wave. Frequency = sample rate ÷ wave length in samples.</li>'
+   '<li><b>Low and high notes:</b> there are five sampling speeds. It starts at the fastest and steps down until the note fits.</li>'
+   '<li><b>Steady beat:</b> each beat is timed from when the last one was due, so small delays never add up.</li></ul>'
+ + '<div class="two"><div><h2>Files</h2><table class="n">' + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in [
+    ('src/main.cpp', 'Recording, screen, knob, metronome'), ('src/pitch.h', 'Pitch and note math'),
+    ('platformio.ini', 'Board and settings'), ('sim/', 'Tests and simulator'), ('hardware/', 'Diagrams and this sheet')])
+ + '</table></div><div><h2>Nano pins</h2><table class="n">' + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in [
+    ('A0, A1', 'Microphone, knob'), ('D2', 'To GND = guitar, open = piano'), ('D3, D4, D5', 'Amp BCLK, LRC, DIN'),
+    ('D8, D9', 'Screen RESET, A0'), ('D11, D13', 'Screen SDA, SCL')]) + '</table></div></div>'
+ + '<h2>Settings you can change</h2><p>Add a line such as <code>build_flags = -DCLICK_VOLUME=100</code> under <code>[env:nano]</code> in <code>platformio.ini</code>, then upload again. Put several on one line, with spaces between.</p>'
+ + '<table class="cmd">' + ''.join(f'<tr><td><code>{a}</code></td><td>{b}</td></tr>' for a, b in [
+    ('-DCLICK_VOLUME=100', 'Louder clicks: 0 to 255, normally 64. High values can overload a USB port'),
+    ('-DTFT_TAB=INITR_GREENTAB', 'If there are stray pixels at the screen’s edges'),
+    ('-DTFT_ROTATION=3', 'If the picture is upside down'),
+    ('-DCLOCK_CAL=0.99548f', 'If a true 440 Hz tone reads 442: true ÷ displayed')]) + '</table>'))
+
 CSS = '''@page{size:Letter;margin:0}*{box-sizing:border-box}body{margin:0;font:8.6pt/1.22 "Liberation Sans",Arial,sans-serif;color:#000;-webkit-print-color-adjust:exact}
 section{width:8.5in;height:11in;padding:.5in;position:relative;break-after:page;overflow:hidden}section:last-child{break-after:auto}
 h1{font-size:15pt;margin:0 0 3pt}h2{font-size:10.5pt;margin:8pt 0 3pt}.sub{color:#444;margin:0 0 7pt}p{margin:0 0 3pt}code{font:8pt "Liberation Mono",monospace}
@@ -230,6 +263,8 @@ table.n tr td:first-child:not(.b)+td{font-weight:400;white-space:normal}
 .note{background:#fff4d6;border:.8pt solid #b98a1c;padding:4pt 6pt;margin-top:7pt}.two{display:grid;grid-template-columns:1fr 1fr;gap:.2in}
 .side{display:grid;grid-template-columns:3.75in 1fr;gap:.15in}.side.big{grid-template-columns:4.1in 1fr}.side h2:first-child{margin-top:0}svg{display:block;width:100%;height:auto}
 .sch{border:.8pt solid #999;padding:3pt;width:6.1in;margin:0 auto}.wide{margin-bottom:6pt}.wide.s{width:5in;margin:0 auto}
+.cmd td:first-child{white-space:nowrap;width:1%;padding-right:12pt}.lab{margin-top:6pt}ul{margin:7pt 0 0;padding-left:13pt}li{margin-bottom:2pt}
+.flow{display:flex;align-items:stretch;gap:4pt}.flow span{flex:1;border:.8pt solid #000;border-radius:4pt;padding:4pt;text-align:center;display:flex;align-items:center;justify-content:center}.flow b{align-self:center}
 footer{position:absolute;left:.5in;right:.5in;bottom:.3in;font-size:7.5pt;color:#555;display:flex;justify-content:space-between}'''
 
 

@@ -1,5 +1,13 @@
 // pitch.h - pitch detection shared by the firmware AND the simulator.
 // No Arduino calls in here, so the desktop tests run exactly this code.
+//
+// How a pitch is found:
+//   1. Take 591 samples of sound (BUFFER_SIZE).
+//   2. Slide the sound along itself by 8, 9, 10 ... 78 samples ("lags", called tau) and score how
+//      well it matches. A steady note repeats, so it matches best when slid by one whole wave.
+//   3. frequency = sample rate / best lag.
+//   4. The Tracker picks a sample rate at which one wave of the note is 8 to 78 samples long.
+//   5. noteFor() turns the frequency into a piano key number and an error in cents.
 #pragma once
 #include <stdint.h>
 #include <math.h>
@@ -16,11 +24,13 @@
 #define A4_HZ 440.0f
 #endif
 
-#define QUIET_PEAK 24     // 10-bit ADC steps; anything smaller counts as silence
+#define QUIET_PEAK 24     // 10-bit ADC steps from top to bottom; anything smaller counts as silence
 
 // ---- Sample-rate ranges ------------------------------------------------
 // Low notes need slow sampling, high notes need fast sampling.
 // rate = 16 MHz / ticks. Each range is trusted only between lo and hi (Hz).
+// The ranges overlap, so a note near an edge does not jump back and forth between two of them.
+// Filling the buffer takes 0.29 s in the slowest range and 0.025 s in the fastest.
 struct Range { uint16_t ticks; float lo, hi; };
 static const Range RANGES[] = {
   { 7812,   26.6f,  140.0f },  //  2048 Hz
@@ -37,6 +47,7 @@ static inline float rangeRate(uint8_t r) { return 16000000.0f / RANGES[r].ticks 
 // Not re-entrant: it keeps its score table in static memory.
 static float detectPitch(int8_t *x, float rate) {
   static int16_t score[MAX_TAU + 2];       // match score, -10000..10000
+  // Step 1: center the wave on zero, or the constant part would match itself at every lag.
   int32_t sum = 0;
   for (uint16_t i = 0; i < BUFFER_SIZE; i++) sum += x[i];
   int8_t mean = (int8_t)(sum / BUFFER_SIZE);
@@ -45,6 +56,8 @@ static float detectPitch(int8_t *x, float rate) {
     x[i] = v > 127 ? 127 : v < -127 ? -127 : v;
   }
 
+  // Step 2: score every lag. The score is divided by the loudness (energy) of both windows, so a
+  // perfect match is 10000 for loud and soft notes alike, even while the note is dying away.
   int32_t e0 = 0, et = 0;                  // energy of the fixed and shifted windows
   for (uint16_t i = 0; i < WINDOW_SIZE; i++) e0 += (int16_t)x[i] * x[i];
   if (e0 == 0) return 0;
@@ -56,15 +69,20 @@ static float detectPitch(int8_t *x, float rate) {
 
     for (uint16_t i = 0; i < WINDOW_SIZE; i++) s += (int16_t)(*a++) * (*b++);
     score[t] = et > 0 ? (int16_t)(10000.0f * s / sqrtf((float)e0 * (float)et)) : 0;
+    // Slide the energy window along by one sample instead of adding it all up again.
     if (t <= MAX_TAU) et += (int16_t)x[t + WINDOW_SIZE] * x[t + WINDOW_SIZE] - (int16_t)x[t] * x[t];
   }
 
+  // Step 3: choose the peak. The sound also matches at 2, 3, 4 ... waves, so the tallest peak can be
+  // an octave or more too low. Pass 0 finds the tallest height; pass 1 takes the first peak that
+  // reaches 93% of it.
   // Interpolated peak heights matter: at short lags the true peak falls between samples.
   float best = 0;
   for (uint8_t pass = 0; pass < 2; pass++) {
     for (uint8_t t = MIN_TAU; t <= MAX_TAU; t++) {
       int16_t l = score[t - 1], c = score[t], r = score[t + 1];
       if (!(c > l && c >= r)) continue;
+      // Fit a parabola through the three points: its top is d samples from t, with height h.
       float curve = (float)l - 2.0f * c + r;
       float d = 0.5f * ((float)l - r) / curve;
       float h = c - 0.25f * ((float)l - r) * d;
@@ -78,6 +96,8 @@ static float detectPitch(int8_t *x, float rate) {
 
 // ---- Picks the sample-rate range ---------------------------------------
 // Starts fast, steps down until a pitch fits, then stays there.
+// Fast first because a low note in a fast range usually gives no pitch, or one outside lo to hi, and
+// is rejected, while a high note in a slow range could be read an octave or more too low.
 struct Tracker {
   uint8_t range;
   Tracker() : range(NUM_RANGES - 1) {}
@@ -92,6 +112,8 @@ struct Tracker {
 };
 
 // ---- Frequency -> note --------------------------------------------------
+// Each piano key is 2^(1/12) times the one below, so the key number is a logarithm of the
+// frequency. 0.69314718 is ln 2. The part after the decimal point is the error: 0.01 key = 1 cent.
 struct Note { int16_t key; float cents; };  // key: 1 = A0 ... 88 = C8; cents: + is sharp
 static const uint8_t GUITAR_KEYS[6] = { 20, 25, 30, 35, 39, 44 };  // E2 A2 D3 G3 B3 E4
 
@@ -112,4 +134,5 @@ static Note noteFor(float hz, bool guitar) {
   n.cents = 100.0f * (k - key);
   return n;
 }
+// Position in the 12-note scale. The name is left over from the version with one LED per note.
 static inline uint8_t noteLed(int16_t key) { return (uint8_t)((key - 1) % 12); } // 0 = A ... 11 = G#

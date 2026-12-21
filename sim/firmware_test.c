@@ -1,6 +1,16 @@
 /* Runs the COMPILED firmware on a simulated ATmega328P (simavr), feeds a tone into A0
  * and reads the tuner's serial output. Exit code 1 if any reading is wrong.
  * Also decodes what the firmware sends to the ST7735 screen and checks it stays in bounds.
+ *
+ * How it works: simavr runs the real program one instruction at a time. The on_... functions are
+ * called when the chip uses its pins, and play the part of the hardware around it:
+ *   on_adc     microphone, filter (A0) and knob (A1)
+ *   on_spi     the screen: rebuilds the picture from the bytes sent
+ *   on_tx      the serial cable: picks out the note and BPM lines
+ *   watch_amp  the speaker amp: decodes the I2S bits and times the beats
+ * All times come from the simulated chip's own clock (16 million cycles = 1 second), so the speed
+ * of your computer does not affect the results.
+ *
  * Usage: firmware_test firmware.elf [all|tuner|metronome] [folder]     (folder: save each screen as a .ppm picture) */
 #include <stdarg.h>
 #include <stdio.h>
@@ -18,6 +28,8 @@ static avr_t *avr; static double freq, amp; static char line[128]; static int le
 static int bpm_; static double got, cents; static char name[8]; static int have; static avr_cycle_count_t start, when;
 static unsigned minsp = 0xffff;
 static double knob = 5000;        /* mV on A1. 5000 = fully left = tuner */
+/* The chip is taking a reading: give it the voltages, in mV, at this moment. The tone has six
+ * overtones, passed through the RC filter, plus a small offset and noise. */
 static void on_adc(struct avr_irq_t *i, uint32_t v, void *p) {
   double t = avr->cycle / 16e6, s = 0, sum = 0;
   for (int h = 1; h <= 6; h++) { double x = 6.28318530718*freq*h*FILTER_RC, g = pow(.6, h-1)/sqrt(pow(1-x*x,2)+9*x*x);
@@ -29,6 +41,7 @@ static void on_adc(struct avr_irq_t *i, uint32_t v, void *p) {
 #define SW 160
 #define SH 128
 static uint16_t screen[SH][SW]; static int cmd, narg, col0, col1, row0, row1, cx, cy, hi; static long outside, pixels;
+/* One byte sent to the screen. 0x2A and 0x2B set the area to fill, 0x2C starts the pixels (2 bytes each). */
 static void on_spi(struct avr_irq_t *i, uint32_t v, void *p) {
   v &= 0xff;
   if (!(avr->data[0x25] & 2)) { cmd = v; narg = 0; if (v == 0x2C) { cx = col0; cy = row0; } return; }
@@ -41,13 +54,16 @@ static void on_spi(struct avr_irq_t *i, uint32_t v, void *p) {
     if (++cx > col1) { cx = col0; cy++; }
   }
 }
+/* Saves the simulated screen as a picture. */
 static void save(const char *dir, const char *n) {
   char f[512]; snprintf(f, sizeof f, "%s/%s.ppm", dir, n); FILE *o = fopen(f, "wb"); if (!o) { perror(f); exit(2); }
   fprintf(o, "P6 %d %d 255\n", SW, SH);
   for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) { int c = screen[y][x]; fputc((c >> 11) * 255 / 31, o); fputc((c >> 5 & 63) * 255 / 63, o); fputc((c & 31) * 255 / 31, o); }
   fclose(o);
 }
+/* How many pixels are not black. */
 static int lit(void) { int n = 0; for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) n += screen[y][x] != 0; return n; }
+/* One letter from the serial port. Keeps the first note reading since have was last cleared. */
 static void on_tx(struct avr_irq_t *i, uint32_t v, void *p) {
   if (v == '\n') { line[len] = 0; len = 0; double f, c; char n[8]; int b; char u[4]; if (sscanf(line, "%d %3s", &b, u) == 2 && !strcmp(u, "BPM")) bpm_ = b;
 
@@ -68,6 +84,7 @@ static void real_spi_speed(void) {
  * show that on the pin, so work it out from when the timer starts. LRC is D4, DIN is D5. */
 static struct { int on, prev, lr, n, left; unsigned w; avr_cycle_count_t t0, rise; long bits, late, frames, badframe, bursts; int peak; double hz;
   long first, zc, cross0, cross1; int lastsign; double beat[64]; int beats, sounding; } amp_;
+/* The amp reads one bit. Checks 16 bits per word, the same sound left and right, and silence while it wakes. */
 static void i2s_bit(int d) {
   int lr = d >> 4 & 1, din = d >> 5 & 1; amp_.bits++;
   amp_.w = amp_.w << 1 | din; amp_.n++;
@@ -87,6 +104,7 @@ static void i2s_bit(int d) {
     if (sg) amp_.lastsign = sg; }
   amp_.lr = lr;
 }
+/* Called after every instruction. Data that changes too close to the clock edge counts as a late bit. */
 static void watch_amp(void) {
   int d = avr->data[0x2B], on = (avr->data[0xB0] & 0x23) == 0x23 && (avr->data[0xB1] & 7) == 1;
   if (on && !amp_.on) { amp_.t0 = avr->cycle; amp_.rise = amp_.t0 + 62; amp_.n = 0; amp_.w = 0; amp_.lr = 0; amp_.first = 0; amp_.sounding = 0; amp_.bursts++; }
@@ -96,6 +114,7 @@ static void watch_amp(void) {
   }
   amp_.on = on; amp_.prev = d;
 }
+/* Runs the chip for this long, or until a note is read. Also notes how deep the stack gets. Returns -1 on a crash. */
 static int run(double seconds) {
   avr_cycle_count_t end = avr->cycle + (avr_cycle_count_t)(seconds*16e6);
   while (avr->cycle < end && !have) { int st = avr_run(avr); real_spi_speed(); watch_amp(); if (st == cpu_Done || st == cpu_Crashed) return -1;
@@ -105,6 +124,7 @@ static int run(double seconds) {
 int main(int ac, char **av) {
   if (ac < 2) { puts("usage: firmware_test firmware.elf [all|tuner|metronome] [folder]"); return 2; }
   const char *part = ac > 2 ? av[2] : "all"; int tuner = strcmp(part, "metronome"), metro = strcmp(part, "tuner"); setvbuf(stdout, 0, _IOLBF, 0);
+  /* Notes to play: name, true pitch, guitar or piano, and how far out of tune. The chip restarts for each. */
   struct { const char *n; double f; char mode; double cents; } T[] = {
     {"E2",82.41,'g',0},{"A2",110,'g',-30},{"D3",146.83,'g',12},{"G3",196,'g',0},{"B3",246.94,'g',-8},{"E4",329.63,'g',25},
     {"A0",27.5,'p',0},{"C2",65.41,'p',10},{"C4",261.63,'p',0},{"A4",440,'p',-15},{"C5",523.25,'p',0},{"C6",1046.5,'p',8},{"C7",2093,'p',0} };
@@ -140,6 +160,7 @@ int main(int ac, char **av) {
   }
   /* Metronome: turn the knob, listen to the amp, then turn it back and tune again. */
   if (metro) {
+  /* Knob voltages in mV and the speeds they should give. 2900 to 2912 is a tiny move that must not change it. */
   double turn[] = { 4750, 2900, 2912, 1500, 20 }; int expect[] = { 40, 120, 120, 180, 240 }; amp = 0;
   for (unsigned k = 0; k < 5; k++) {
     knob = turn[k]; have = 0; run(2);
