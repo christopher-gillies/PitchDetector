@@ -7,6 +7,8 @@
 //   ROWS     first and last row
 //   PIXELS   then a color for every pixel, left to right and top to bottom
 // Everything here, letters too, is drawn that way.
+//
+// docs/st7735.md explains the wires, every command and the start-up, with diagrams.
 #include "screen.h"
 #include "font.h"
 #include "pins.h"
@@ -84,7 +86,7 @@ void screenStart() {
   command(0xB1, 0x01, 0x2C, 0x2D);                      // picture rate: normal,
   command(0xB2, 0x01, 0x2C, 0x2D);                      //   idle,
   command(0xB3, 0x01, 0x2C, 0x2D, 0x01, 0x2C, 0x2D);    //   and partial mode
-  command(0xB4, 0x07);                                  // no inversion
+  command(0xB4, 0x07);                                  // reverse the glass voltage line by line
   command(0xC0, 0xA2, 0x02, 0x84);                      // power
   command(0xC1, 0xC5);
   command(0xC2, 0x0A, 0x00);

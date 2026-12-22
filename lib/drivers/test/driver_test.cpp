@@ -145,6 +145,16 @@ static void testFill() {
   check(COLOR(255, 0, 0) == 0xF800 && COLOR(0, 255, 0) == 0x07E0 && COLOR(0, 0, 255) == 0x001F && COLOR(255, 255, 255) == WHITE, "colors: red, green, blue, white");
 }
 
+// The worked example in docs/st7735.md, byte by byte.
+static void testExample() {
+  wipe(BLACK); screenFill(10, 20, 3, 2, COLOR(255, 0, 0));
+  uint8_t x = 10 + FIRST_X, y = 20 + FIRST_Y;
+  std::vector<uint8_t> columns = { 0, x, 0, (uint8_t)(x + 2) }, rows = { 0, y, 0, (uint8_t)(y + 1) },
+    red = { 0xF8, 0, 0xF8, 0, 0xF8, 0, 0xF8, 0, 0xF8, 0, 0xF8, 0 };
+  check(steps.size() == 3 && steps[0].command == 0x2A && steps[0].data == columns && steps[1].command == 0x2B
+        && steps[1].data == rows && steps[2].command == 0x2C && steps[2].data == red, "fill: the bytes of the example in docs/st7735.md");
+}
+
 static void testText() {
   wipe(0x5555); screenAt(10, 20, 1, WHITE); screenPrint_P(PSTR("A#")); look();
   check(shows(LETTER_A, 10, 20, 1, WHITE) && shows(SHARP, 16, 20, 1, WHITE) && pixels == 96, "text: A# at size 1");
@@ -170,7 +180,7 @@ static void testText() {
 }
 
 int main() {
-  testPins(); testClock(); testSerial(); testStart(); testFill(); testText();
+  testPins(); testClock(); testSerial(); testStart(); testFill(); testExample(); testText();
   printf("%s\n", bad ? "FAILED" : "ALL PASSED");
   return bad ? 1 : 0;
 }

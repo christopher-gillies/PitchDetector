@@ -350,7 +350,7 @@ Many boards' clocks are off by up to about 0.5% (9 cents). Play a true 440 Hz to
 
 ## Software overview
 
-The program is plain C++ and uses no Arduino code. It talks to the chip through a small [driver library](lib/drivers/README.md) with four parts: screen, serial port, clock and pins. The last version that used the Arduino framework is kept under the tag [`arduino-version`](https://github.com/christopher-gillies/PitchDetector/tree/arduino-version).
+The program is plain C++ and uses no Arduino code. It talks to the chip through a small [driver library](lib/drivers/README.md) with four parts: screen, serial port, clock and pins. [How the screen works](lib/drivers/docs/st7735.md) explains its protocol and commands, with sequence diagrams. The last version that used the Arduino framework is kept under the tag [`arduino-version`](https://github.com/christopher-gillies/PitchDetector/tree/arduino-version).
 
 The program does one job at a time, chosen by the knob. The main loop reads the knob, then does one pass of the tuner or of the metronome.
 

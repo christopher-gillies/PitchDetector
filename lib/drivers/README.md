@@ -41,6 +41,8 @@ A letter is the same thing: a rectangle of 6 × 8 pixels, some in the text color
 
 `D9` tells the screen what each byte is: low for a command, high for data. The start-up settings are the ones Adafruit's library sends.
 
+**[How the ST7735 works, and how the driver talks to it](docs/st7735.md)** has the whole story: the wires, the timing, sequence diagrams, and every command.
+
 ## Limits
 
 - The picture is always sideways, 160 × 128.
