@@ -5,6 +5,9 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p build
+echo "=== 0. Drivers: screen, serial, clock, pins ==="
+lib/drivers/test/run_tests.sh
+echo
 echo "=== 1. Desktop test: detection accuracy ==="
 g++ -O2 -Wall -o build/host_test sim/host_test.cpp -lm
 # Four parts side by side: clean sound, notes like the real recording, three rooms with noise, and notes

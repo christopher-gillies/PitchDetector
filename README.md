@@ -157,7 +157,7 @@ Both run the same program as the breadboard.
 5. **Battery holder:** red wire to **+**, black to **−**.
 6. Turn the knob fully left for the tuner, and to the right for the metronome. The button changes between guitar and piano.
 
-If the picture is upside down, change `TFT_ROTATION` from 1 to 3. Switch the battery off while USB or the Uno is connected. The switch only controls the battery.
+If the picture is upside down, add `build_flags = -DSCREEN_UPSIDE_DOWN` to `platformio.ini`. Switch the battery off while USB or the Uno is connected. The switch only controls the battery.
 
 ### Programming the soldered board with an Uno
 
@@ -315,7 +315,7 @@ The script also checks that nothing overlaps and that the loaded board slides in
 6. Close the bottom and fasten it with seven M3 × 16 mm screws. Five of them go through the board.
 7. Hook the battery door in on one side and fasten the other with one M3 × 8 mm screw. Push the knob on.
 
-**Selling it:** build and use one yourself first. Electronics sold as a finished product usually need radio-interference (EMC) compliance, such as FCC rules in the US and CE marking in the EU, so check what applies where you sell. Don't use Nintendo's names or logos on it or in the listing, and get advice if you copy the look more closely.
+**Selling it:** include the text of [`LICENSE-ADAFRUIT.txt`](lib/drivers/LICENSE-ADAFRUIT.txt) with the product, because the letters on the screen come from Adafruit's library. build and use one yourself first. Electronics sold as a finished product usually need radio-interference (EMC) compliance, such as FCC rules in the US and CE marking in the EU, so check what applies where you sell. Don't use Nintendo's names or logos on it or in the listing, and get advice if you copy the look more closely.
 
 ## Reading the display
 
@@ -328,7 +328,7 @@ The screen shows the note and octave, the measured and goal frequencies, how far
 
 The bottom line shows the six guitar strings, or the piano key number.
 
-If the picture has stray pixels at the edges, add `build_flags = -DTFT_TAB=INITR_GREENTAB` to `platformio.ini`. If it is upside down, use `-DTFT_ROTATION=3`.
+If the picture has stray pixels at the edges, add `build_flags = -DSCREEN_GREEN_TAB` to `platformio.ini`. If it is upside down, use `-DSCREEN_UPSIDE_DOWN`; if red shows as blue, `-DSCREEN_SWAP_RED_BLUE`.
 
 At 115200 baud the serial monitor also prints the octave and exact error, e.g. `E2  82.41 Hz  +0.1 cents`. Send `g` for guitar, `p` for piano, or `a` to follow the `D2` pin.
 
@@ -349,6 +349,8 @@ Designed for A0 to C7 (27.5 to 2093 Hz). Above about C♯7 it gives no reading o
 Many boards' clocks are off by up to about 0.5% (9 cents). Play a true 440 Hz tone; if it reads 442, add `build_flags = -DCLOCK_CAL=0.99548f` (true ÷ displayed) to `platformio.ini`. Do this once per board.
 
 ## Software overview
+
+The program is plain C++ and uses no Arduino code. It talks to the chip through a small [driver library](lib/drivers/README.md) with four parts: screen, serial port, clock and pins. The last version that used the Arduino framework is kept under the tag [`arduino-version`](https://github.com/christopher-gillies/PitchDetector/tree/arduino-version).
 
 The program does one job at a time, chosen by the knob. The main loop reads the knob, then does one pass of the tuner or of the metronome.
 
@@ -386,7 +388,8 @@ One wave has to be 8 to 78 samples long to be found. That is why low notes need 
 | File | What it does |
 |---|---|
 | `src/main.cpp` | Recording, screen, knob, metronome and main loop |
-| `src/pitch.h` | Pitch detection and note math. No Arduino code, so it also runs in the desktop test |
+| `src/pitch.h` | Pitch detection and note math. It never touches the chip, so it also runs in the desktop test |
+| `lib/drivers/` | The [driver library](lib/drivers/README.md): screen, serial port, clock and pins, with an example and tests |
 | `platformio.ini` | Board and library settings |
 | `run_tests.sh` | Runs every test |
 | `sim/` | The [tests and simulator](#simulation-overview) |
@@ -394,12 +397,13 @@ One wave has to be 8 to 78 samples long to be found. That is why low notes need 
 
 | Chip part | Tuner | Metronome |
 |---|---|---|
+| Timer0 | Milliseconds | Milliseconds |
 | Timer1 | Starts each microphone reading | Beat clock |
 | Timer2 | Not used | Bit clock for the amp |
 | ADC | Microphone (`A0`) and knob (`A1`) | Knob (`A1`) |
 | SPI | Screen | Screen |
 
-It uses 75% of the Uno's program space (79% on the Nano) and 59% of the memory.
+It uses 41% of the Uno's program space (43% on the Nano) and 43% of the memory. With the Arduino framework it was 75%, 79% and 59%.
 
 ## Build and upload
 
@@ -409,6 +413,7 @@ Install [PlatformIO](https://platformio.org/install/cli) once, for example with 
 pio run -e nano                 # build only (use -e uno for an Uno)
 pio run -e nano -t upload       # build and upload over USB
 pio device monitor              # watch the readings; Ctrl+C to stop
+pio run -e hello -t upload      # a small program that tries out the screen on an Uno
 ```
 
 - The fully soldered board has no USB: see [Programming it with an Uno](#programming-the-soldered-board-with-an-uno).
@@ -417,7 +422,7 @@ pio device monitor              # watch the readings; Ctrl+C to stop
 
 ## Simulation overview
 
-`./run_tests.sh` checks the software with no hardware connected. Run it before every push.
+`./run_tests.sh` checks the software with no hardware connected. Run it before every push. It starts with the [driver tests](lib/drivers/README.md#tests), then runs these two:
 
 | | 1. Desktop test | 2. Simulated chip |
 |---|---|---|

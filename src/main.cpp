@@ -10,31 +10,32 @@
 //   Tuner pass:     capture() -> detectPitch() -> Tracker -> noteFor() -> show()
 //   Metronome pass: if the beat is due, click() and move the block; else update the speed shown
 // The pitch math is in pitch.h, so it can also be tested on a desktop computer.
+// The screen, serial port, clock and pins are in lib/drivers. No Arduino code is used.
 //
 // Shared hardware (only one mode runs at a time):
-//   Timer0  Arduino's millis()
+//   Timer0  millis()
 //   Timer1  tuner: starts each audio sample. Metronome: the beat clock
 //   Timer2  metronome: the amp's bit clock on D3
 //   ADC     tuner: microphone on A0, by interrupt. Knob on A1, read between passes
 //   SPI     the screen, on D11 and D13
-#include <Arduino.h>
-#include <Adafruit_ST7735.h>
+#include <avr/interrupt.h>
+#include <avr/io.h>
+#include <avr/pgmspace.h>
+#include <stdlib.h>
+#include <string.h>
+#include "clock.h"
+#include "pins.h"
+#include "screen.h"
+#include "serial.h"
 #include "pitch.h"
 
-#define TFT_DC 9                // screen pin A0
-#define TFT_RST 8               // screen pin RESET
-#define TFT_CS -1               // screen pin CS goes to GND. SDA is D11, SCL is D13. Leave D10 unused.
-#ifndef TFT_TAB
-#define TFT_TAB INITR_BLACKTAB  // stray pixels at the edges? try INITR_GREENTAB
-#endif
-#ifndef TFT_ROTATION
-#define TFT_ROTATION 1          // 3 turns the picture upside down
-#endif
+#define min(a, b) ((a) < (b) ? (a) : (b))
+#define max(a, b) ((a) > (b) ? (a) : (b))
+
 #define MODE_PIN 2
 #define IN_TUNE_CENTS 5.0f
 #define HOLD_MS 1500            // after this long without a note, gray out the last one
 
-static Adafruit_ST7735 tft(TFT_CS, TFT_DC, TFT_RST);
 static Tracker tracker;
 
 // ---- Audio capture: fill one buffer, stop, then do the math -------------
@@ -65,7 +66,6 @@ ISR(ADC_vect) {
 // Nothing else happens meanwhile: the chip has no time to spare, and too little memory for
 // a second buffer.
 static void capture(uint8_t range) {
-  Serial.flush();               // no serial interrupts while sampling
   uint16_t ticks = RANGES[range].ticks;
   // ADC clock divider. 13 ADC clocks PLUS about 150 cycles of interrupt code must fit
   // inside one sample period, or samples are silently dropped and notes read sharp.
@@ -189,9 +189,6 @@ static uint8_t octave(int16_t key) { return (key + 8) / 12; }
 
 // ---- Display (160 x 128) ---------------------------------------------------
 // Only what changed is redrawn. Never call these while capture() is running.
-// Colors are 16-bit: 5 bits red, 6 green, 5 blue.
-#define BLACK 0x0000
-#define WHITE 0xFFFF
 #define GRAY 0x7BEF
 #define GREEN 0x07E0
 #define RED 0xF9E7              // sharp
@@ -199,59 +196,55 @@ static uint8_t octave(int16_t key) { return (key + 8) / 12; }
 #define METER_Y 74
 #define METER_X(c) (80 + (int16_t)lroundf((c) * 1.4f))   // -50..50 cents -> 10..150
 
-// Sets position, size (1 = 6x8 pixels per letter) and color for the next print.
-static void at(int16_t x, int16_t y, uint8_t size, uint16_t color) {
-  tft.setCursor(x, y); tft.setTextSize(size); tft.setTextColor(color, BLACK);
-}
 static void printName(int16_t key) {
-  tft.print((const __FlashStringHelper *)NAMES[noteLed(key)]);
-  tft.print(octave(key));
+  screenPrint_P(NAMES[noteLed(key)]);
+  screenLetter('0' + octave(key));
 }
 static void printNumber(float v, uint8_t width, uint8_t decimals) {   // right-aligned
   char b[12];
-  tft.print(dtostrf(v, width, decimals, b));
+  screenPrint(dtostrf(v, width, decimals, b));
 }
 
 // The parts of the tuner screen that never change.
 static void drawBackground() {
-  tft.fillScreen(BLACK);
-  at(118, 2, 1, GRAY); tft.print(F("A4=")); tft.print((int)A4_HZ);
-  at(144, 34, 1, GRAY); tft.print(F("Hz"));
-  at(120, 57, 1, GRAY); tft.print(F("cents"));
+  screenClear(BLACK);
+  screenAt(118, 2, 1, GRAY); screenPrint_P(PSTR("A4=")); printNumber(A4_HZ, 1, 0);
+  screenAt(144, 34, 1, GRAY); screenPrint_P(PSTR("Hz"));
+  screenAt(120, 57, 1, GRAY); screenPrint_P(PSTR("cents"));
   for (int8_t c = -50; c <= 50; c += 10)
-    tft.drawFastVLine(METER_X(c), METER_Y + 16, c % 50 ? 4 : 7, GRAY);
-  tft.fillRect(METER_X(-IN_TUNE_CENTS), METER_Y + 16, METER_X(IN_TUNE_CENTS) - METER_X(-IN_TUNE_CENTS) + 1, 3, GREEN);
+    screenFill(METER_X(c), METER_Y + 16, 1, c % 50 ? 4 : 7, GRAY);
+  screenFill(METER_X(-IN_TUNE_CENTS), METER_Y + 16, METER_X(IN_TUNE_CENTS) - METER_X(-IN_TUNE_CENTS) + 1, 3, GREEN);
 }
 
 // The big letter, with its sharp sign and octave number.
 static void drawNote(int16_t key, uint16_t color) {
   char sharp = pgm_read_byte(&NAMES[noteLed(key)][1]);
-  at(6, 16, 6, color); tft.print((char)pgm_read_byte(&NAMES[noteLed(key)][0]));
-  at(44, 14, 3, color); tft.print(sharp ? sharp : ' ');
-  at(44, 40, 3, color); tft.print(octave(key));
+  screenAt(6, 16, 6, color); screenLetter(pgm_read_byte(&NAMES[noteLed(key)][0]));
+  screenAt(44, 14, 3, color); screenLetter(sharp ? sharp : ' ');
+  screenAt(44, 40, 3, color); screenLetter('0' + octave(key));
 }
 
 static int16_t needleX = 80;
 static void drawNeedle(int16_t x, uint16_t color) {
-  if (needleX != x) tft.fillRect(needleX - 2, METER_Y, 5, 14, BLACK);
-  tft.fillRect(x - 2, METER_Y, 5, 14, color);
+  if (needleX != x) screenFill(needleX - 2, METER_Y, 5, 14, BLACK);
+  screenFill(x - 2, METER_Y, 5, 14, color);
   needleX = x;
 }
 
-static void drawStatus(const __FlashStringHelper *text, uint16_t color) {   // 9 characters
-  at(26, 101, 2, color); tft.print(text);
+static void drawStatus(const char *text, uint16_t color) {   // 9 characters
+  screenAt(26, 101, 2, color); screenPrint_P(text);
 }
 
 // Bottom line. Guitar: the six strings, current one lit. Piano: which key.
 static void drawFooter(int16_t key, bool guitar) {
   if (guitar) {
     for (uint8_t i = 0; i < 6; i++) {
-      at(11 + i * 25, 119, 1, GUITAR_KEYS[i] == key ? WHITE : GRAY);
+      screenAt(11 + i * 25, 119, 1, GUITAR_KEYS[i] == key ? WHITE : GRAY);
       printName(GUITAR_KEYS[i]);
     }
   } else if (key) {
-    at(44, 119, 1, GRAY); tft.print(F("Key "));
-    printNumber(key, 2, 0); tft.print(F(" of 88"));
+    screenAt(44, 119, 1, GRAY); screenPrint_P(PSTR("Key "));
+    printNumber(key, 2, 0); screenPrint_P(PSTR(" of 88"));
   }
 }
 
@@ -261,13 +254,13 @@ static uint16_t shownColor = 0;
 // Clears the last reading and shows GUITAR or PIANO.
 static void showMode(bool guitar) {
   shownKey = 0; shownColor = 0;
-  at(4, 2, 1, WHITE); tft.print(guitar ? F("GUITAR") : F("PIANO "));
-  tft.fillRect(0, 12, 116, 54, BLACK);        // old note and numbers
-  tft.fillRect(116, 44, 44, 10, BLACK); tft.fillRect(0, METER_Y, 160, 14, BLACK);
-  tft.fillRect(116, 14, 44, 18, BLACK);
-  tft.fillRect(0, 119, 160, 8, BLACK);
+  screenAt(4, 2, 1, WHITE); screenPrint_P(guitar ? PSTR("GUITAR") : PSTR("PIANO "));
+  screenFill(0, 12, 116, 54, BLACK);        // old note and numbers
+  screenFill(116, 44, 44, 10, BLACK); screenFill(0, METER_Y, 160, 14, BLACK);
+  screenFill(116, 14, 44, 18, BLACK);
+  screenFill(0, 119, 160, 8, BLACK);
   drawFooter(0, guitar);
-  drawStatus(F("PLAY NOTE"), GRAY);
+  drawStatus(PSTR("PLAY NOTE"), GRAY);
 }
 
 // Shows a reading. blue = flat (tighten), green = in tune, red = sharp (loosen)
@@ -276,35 +269,34 @@ static void show(const Note &n, float hz, bool guitar) {
   uint16_t color = ok ? GREEN : n.cents < 0 ? BLUE : RED;
   if (n.key != shownKey || color != shownColor) {
     drawNote(n.key, color);
-    drawStatus(ok ? F(" IN TUNE ") : n.cents < 0 ? F(" TUNE UP ") : F("TUNE DOWN"), color);
+    drawStatus(ok ? PSTR(" IN TUNE ") : n.cents < 0 ? PSTR(" TUNE UP ") : PSTR("TUNE DOWN"), color);
   }
   if (n.key != shownKey) {
-    at(70, 34, 1, GRAY); tft.print(F("goal"));
+    screenAt(70, 34, 1, GRAY); screenPrint_P(PSTR("goal"));
     printNumber(A4_HZ * powf(2.0f, (n.key - 49) / 12.0f), 8, 2);
     drawFooter(n.key, guitar);
   }
-  at(70, 14, 2, WHITE); printNumber(hz, 7, 2);
+  screenAt(70, 14, 2, WHITE); printNumber(hz, 7, 2);
   int16_t whole = lroundf(n.cents);
-  at(70, 50, 2, color); tft.print(whole < 0 ? '-' : '+'); tft.print(abs(whole));
-  for (int16_t v = abs(whole); v < 100; v = v ? v * 10 : 10) tft.print(' ');   // pad to 3 digits
-  drawNeedle(METER_X(constrain(n.cents, -50.0f, 50.0f)), color);
+  screenAt(70, 50, 2, color); screenLetter(whole < 0 ? '-' : '+'); printNumber(abs(whole), 1, 0);
+  for (int16_t v = abs(whole); v < 100; v = v ? v * 10 : 10) screenLetter(' ');   // pad to 3 digits
+  drawNeedle(METER_X(max(-50.0f, min(50.0f, n.cents))), color);
   shownKey = n.key; shownColor = color;
 }
 
 static void showFaded() {       // the note stopped: keep it readable, in gray
   drawNote(shownKey, GRAY);
   drawNeedle(needleX, GRAY);
-  drawStatus(F("PLAY NOTE"), GRAY);
+  drawStatus(PSTR("PLAY NOTE"), GRAY);
   shownColor = GRAY;
 }
 
 // One line on serial, e.g. "E2  82.41 Hz  +0.1 cents". The simulated-chip test reads this too.
 static void report(const Note &n, float hz) {
-  Serial.print((const __FlashStringHelper *)NAMES[noteLed(n.key)]);
-  Serial.print(octave(n.key));
-  Serial.print(F("  ")); Serial.print(hz, 2);
-  Serial.print(F(" Hz  ")); if (n.cents >= 0) Serial.print('+');
-  Serial.print(n.cents, 1); Serial.println(F(" cents"));
+  serialPrint_P(NAMES[noteLed(n.key)]); serialLetter('0' + octave(n.key));
+  serialPrint_P(PSTR("  ")); serialNumber(hz, 2);
+  serialPrint_P(PSTR(" Hz  ")); if (n.cents >= 0) serialLetter('+');
+  serialNumber(n.cents, 1); serialPrint_P(PSTR(" cents")); serialNewLine();
 }
 
 // Guitar or piano? D2 works with a wire or slide switch (low = guitar) or with a push button (each
@@ -315,9 +307,9 @@ static bool wired;
 ISR(INT0_vect) { pressed = true; }
 
 static void startMode() {
-  pinMode(MODE_PIN, INPUT_PULLUP);
-  delay(2);                             // let the pull-up raise the pin
-  wired = digitalRead(MODE_PIN) == LOW;
+  pinInputPullup(MODE_PIN);
+  waitMs(2);                            // let the pull-up raise the pin
+  wired = !pinIsHigh(MODE_PIN);
   EICRA = _BV(ISC01);                   // INT0 when D2 falls
   EIFR = _BV(INTF0);
   EIMSK = _BV(INT0);
@@ -328,13 +320,12 @@ static char forced = 'a';
 static bool guitarMode() {
   static bool guitar, down;
   static uint32_t downSince, lastPress;
-  while (Serial.available()) {
-    char ch = Serial.read();
+  while (char ch = serialRead()) {
     if (ch == 'g' || ch == 'p' || ch == 'a') forced = ch;
   }
   bool press = pressed && !down;        // a contact bouncing as it is let go is not a press
   pressed = false;
-  bool low = digitalRead(MODE_PIN) == LOW;
+  bool low = !pinIsHigh(MODE_PIN);
   uint32_t now = millis();
   if (press && !wired && now - lastPress > 250) {
     guitar = forced == 'a' ? !guitar : forced == 'p';
@@ -350,27 +341,27 @@ static bool guitarMode() {
 
 // ---- Metronome screen ------------------------------------------------------
 static void drawMetronome() {
-  tft.fillScreen(BLACK);
-  at(4, 2, 1, WHITE); tft.print(F("METRONOME"));
-  at(62, 82, 2, GRAY); tft.print(F("BPM"));
-  at(11, 119, 1, GRAY); tft.print(F("Knob fully left: tuner"));
+  screenClear(BLACK);
+  screenAt(4, 2, 1, WHITE); screenPrint_P(PSTR("METRONOME"));
+  screenAt(62, 82, 2, GRAY); screenPrint_P(PSTR("BPM"));
+  screenAt(11, 119, 1, GRAY); screenPrint_P(PSTR("Knob fully left: tuner"));
 }
 
 // The speed in large digits, with its musical name below.
 static void drawTempo(uint8_t bpm) {
-  at(17, 18, 7, WHITE); printNumber(bpm, 3, 0);
-  const __FlashStringHelper *name = bpm < 60 ? F("Largo") : bpm < 76 ? F("Adagio") : bpm < 108 ? F("Andante")
-    : bpm < 120 ? F("Moderato") : bpm < 168 ? F("Allegro") : bpm < 200 ? F("Presto") : F("Prestissimo");
-  static const __FlashStringHelper *shown;
+  screenAt(17, 18, 7, WHITE); printNumber(bpm, 3, 0);
+  const char *name = bpm < 60 ? PSTR("Largo") : bpm < 76 ? PSTR("Adagio") : bpm < 108 ? PSTR("Andante")
+    : bpm < 120 ? PSTR("Moderato") : bpm < 168 ? PSTR("Allegro") : bpm < 200 ? PSTR("Presto") : PSTR("Prestissimo");
+  static const char *shown;
   static bool first = true;
-  uint8_t w = strlen_P((const char *)name) * 12;
-  if (name != shown || first) tft.fillRect(0, 101, 160, 14, BLACK);
+  uint8_t w = strlen_P(name) * 12;
+  if (name != shown || first) screenFill(0, 101, 160, 14, BLACK);
   shown = name; first = false;
-  at(80 - w / 2, 101, 2, GREEN); tft.print(name);
+  screenAt(80 - w / 2, 101, 2, GREEN); screenPrint_P(name);
 }
 
 // The block that jumps from side to side on each beat.
-static void drawBeat(bool right, uint16_t color) { tft.fillRect(right ? 126 : 14, 80, 20, 16, color); }
+static void drawBeat(bool right, uint16_t color) { screenFill(right ? 126 : 14, 80, 20, 16, color); }
 
 // One pass: play the beat if it is due, else use the spare time to follow the knob.
 static void metronome(uint8_t bpm, bool starting) {
@@ -396,24 +387,23 @@ static void metronome(uint8_t bpm, bool starting) {
     drawBeat(side, BLACK); side = !side; drawBeat(side, BLUE);
   } else if (bpm != shownBpm && wait - passed > 1100) {   // redrawing takes up to 70 ms
     drawTempo(bpm); shownBpm = bpm;
-    Serial.print(bpm); Serial.println(F(" BPM"));
+    serialNumber(bpm, 0); serialPrint_P(PSTR(" BPM")); serialNewLine();
   }
 }
 
-void setup() {
-  Serial.begin(115200);
+static void setup() {
+  clockStart();                 // also turns interrupts on
+  serialStart();
   startMode();
-  pinMode(KNOB_PIN, INPUT_PULLUP);
-  pinMode(I2S_BCLK, OUTPUT); pinMode(I2S_LRC, OUTPUT); pinMode(I2S_DIN, OUTPUT);
-  tft.initR(TFT_TAB);
-  tft.setRotation(TFT_ROTATION);
-  tft.setTextWrap(false);
+  pinInputPullup(KNOB_PIN);
+  pinOutput(I2S_BCLK); pinOutput(I2S_LRC); pinOutput(I2S_DIN);
+  screenStart();
   drawBackground();
-  Serial.println(F("Tuner ready"));
+  serialPrint_P(PSTR("Tuner ready")); serialNewLine();
 }
 
 // One pass of the metronome or of the tuner, depending on the knob.
-void loop() {
+static void loop() {
   static uint32_t lastHeard = 0;
   static int8_t shownMode = -1;         // -1 = draw the mode again
   static uint8_t bpm = 0;               // 0 = tuner
@@ -433,4 +423,9 @@ void loop() {
   } else if (shownKey && shownColor != GRAY && millis() - lastHeard > HOLD_MS) {
     showFaded();
   }
+}
+
+int main() {
+  setup();
+  for (;;) loop();
 }

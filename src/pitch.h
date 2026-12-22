@@ -1,5 +1,5 @@
 // pitch.h - pitch detection shared by the firmware AND the simulator.
-// No Arduino calls in here, so the desktop tests run exactly this code.
+// Nothing here touches the chip, so the desktop tests run exactly this code.
 //
 // How a pitch is found, by autocorrelation (comparing the sound with a delayed copy of itself):
 //   1. Take 593 samples of sound (BUFFER_SIZE) and smooth them: average each 3 neighbors.

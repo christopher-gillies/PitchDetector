@@ -242,7 +242,8 @@ PAGES.append(('Software: overview, build and upload',
    '<li><b>Low and high notes:</b> there are five sampling speeds. It starts at the fastest and steps down until the note fits.</li>'
    '<li><b>Steady beat:</b> each beat is timed from when the last one was due, so small delays never add up.</li></ul>'
  + '<div class="two"><div><h2>Files</h2><table class="n">' + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in [
-    ('src/main.cpp', 'Recording, screen, knob, metronome'), ('src/pitch.h', 'Pitch and note math'),
+    ('src/main.cpp', 'Recording, knob, metronome, layout'), ('src/pitch.h', 'Pitch and note math'),
+    ('lib/drivers/', 'Screen, serial, clock, pins'),
     ('platformio.ini', 'Board and settings'), ('sim/', 'Tests and simulator'), ('hardware/', 'Diagrams and this sheet')])
  + '</table></div><div><h2>Nano pins</h2><table class="n">' + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in [
     ('A0, A1', 'Microphone, knob'), ('D2', 'To GND = guitar, open = piano'), ('D3, D4, D5', 'Amp BCLK, LRC, DIN'),
@@ -250,8 +251,8 @@ PAGES.append(('Software: overview, build and upload',
  + '<h2>Settings you can change</h2><p>Add a line such as <code>build_flags = -DCLICK_VOLUME=100</code> under <code>[env:nano]</code> in <code>platformio.ini</code>, then upload again. Put several on one line, with spaces between.</p>'
  + '<table class="cmd">' + ''.join(f'<tr><td><code>{a}</code></td><td>{b}</td></tr>' for a, b in [
     ('-DCLICK_VOLUME=100', 'Louder clicks: 0 to 255, normally 64. High values can overload a USB port'),
-    ('-DTFT_TAB=INITR_GREENTAB', 'If there are stray pixels at the screen’s edges'),
-    ('-DTFT_ROTATION=3', 'If the picture is upside down'),
+    ('-DSCREEN_GREEN_TAB', 'If there are stray pixels at the screen’s edges'),
+    ('-DSCREEN_UPSIDE_DOWN', 'If the picture is upside down'),
     ('-DCLOCK_CAL=0.99548f', 'If a true 440 Hz tone reads 442: true ÷ displayed')]) + '</table>'))
 
 PAGES.append(('Software: finding the frequency by autocorrelation',
