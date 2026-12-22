@@ -85,7 +85,9 @@ NANO_D = ["D12", "D11", "D10", "D9", "D8", "D7", "D6", "D5", "D4", "D3",
           "D2", "GND", "RST", "RX0", "TX1"]
 SCREEN = ["LED-", "LED+", "SD_CS", "MOSI", "MISO", "SCK", "CS", "SCL", "SDA",
           "A0", "RESET", "NC1", "NC2", "NC3", "VCC", "GND"]
-AMP = ["LRC", "BCLK", "DIN", "GAIN", "SD", "GND", "VIN"]
+# MAX98357AETE+T, 16-pin TQFN (Analog Devices datasheet, "Pin Description"); 17 is the pad underneath
+AMP = ["DIN", "GAIN_SLOT", "GND", "SD_MODE", "NC", "NC", "VDD", "VDD", "OUTP", "OUTN", "GND",
+       "NC", "NC", "LRCLK", "GND", "BCLK", "EP"]
 MIC = ["OUT", "GND", "VCC"]
 SWITCH = ["GUITAR", "COMMON", "PIANO", "4", "5", "6"]
 POWER_SWITCH = ["ON", "COMMON", "OFF", "4", "5", "6"]
@@ -106,11 +108,25 @@ def boost_symbol():
     return s
 
 
+def amp_symbol():
+    """MAX98357A: signals and supply on the left; speaker, grounds and unused pins on the right."""
+    s = row_symbol("MAX98357A", AMP, "left", "I2S amplifier, TQFN-16")
+    body, pins = find(s, "symbol")
+    body[2] = ["rectangle", ["start", -1.27, 1.27], ["end", 19.05, -9 * G - 1.27],
+               ["stroke", ["width", 0.254], ["type", "default"]], ["fill", ["type", "background"]]]
+    left, right = [14, 16, 1, 2, 4, 3, 7, 8], [9, 10, None, 11, 15, 17, 5, 6, 12, 13]
+    for p in find(pins, "pin"):
+        n = int(find(p, "number")[0][1])
+        d, row = (0, left.index(n)) if n in left else (1, right.index(n))
+        find(p, "at")[0][1:] = [22.86 if d else -5.08, -row * G, 180 if d else 0]
+    return s
+
+
 OWN = {
     "Nano_A_Row": row_symbol("Nano_A_Row", NANO_A, "left", "Arduino Nano, A-pin row (socket), USB end first"),
     "Nano_D_Row": row_symbol("Nano_D_Row", NANO_D, "right", "Arduino Nano, D-pin row (socket), USB end first"),
     "Screen": row_symbol("Screen", SCREEN, "left", "KMR-1.8 SPI screen, ST7735, 128x160 (socket)"),
-    "Amp": row_symbol("Amp", AMP, "left", "MAX98357A I2S amplifier (socket)"),
+    "MAX98357A": amp_symbol(),
     "Mic": row_symbol("Mic", MIC, "right", "MAX4466 microphone amplifier (socket)"),
     "Mode_Switch": row_symbol("Mode_Switch", SWITCH, "left", "C&K JS202011AQN slide switch, one half used"),
     "Power_Switch": row_symbol("Power_Switch", POWER_SWITCH, "right", "C&K JS202011AQN slide switch, one half used"),
@@ -149,7 +165,7 @@ PARTS = {
     "C2": ("Device:C", "220nF", C0805, "C5378", (91.44, 105.41), 0, None, UP),
     "RV1": ("Device:R_Potentiometer_MountingPin", "10k knob",
             "Potentiometer_THT:Potentiometer_Alps_RK09K_Single_Vertical", "C351173",
-            (91.44, 133.35), 0, "x", {"Reference": (-6.35, -3.81), "Value": (10.16, 3.81)}),
+            (91.44, 133.35), 0, None, {"Reference": (-6.35, -3.81), "Value": (10.16, 3.81)}),
     "J2": ("pitch_detector:Nano_A_Row", "Nano A-row 1x15 F", SOCKET % 15, "C22373901",
            (NANO_X, NANO_Y), 0, None, {"Reference": (1.27, -2.54), "Value": None}),
     "J1": ("pitch_detector:Nano_D_Row", "Nano D-row 1x15 F", SOCKET % 15, "C22373901",
@@ -160,19 +176,20 @@ PARTS = {
     "R3": ("Device:R", "100", R0805, "C17408", (223.52, 63.5), 90, None, FLAT),
     "J3": ("pitch_detector:Screen", "Screen 1x16 F", SOCKET % 16, "C22373902",
            (RIGHT_X, SCREEN_Y), 0, None, {"Reference": (1.27, -2.54), "Value": None}),
-    "J4": ("pitch_detector:Amp", "Amp 1x7 F", SOCKET % 7, "C22373893",
-           (RIGHT_X, AMP_Y), 0, None, {"Reference": (1.27, -2.54), "Value": None}),
+    "U3": ("pitch_detector:MAX98357A", "MAX98357A",
+           "Package_DFN_QFN:TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm", "C910544",
+           (RIGHT_X, AMP_Y), 0, None, {"Reference": (1.27, -2.54), "Value": (8.89, 26.67)}),
+    "R7": ("Device:R", "1M", R0805, "C17514", (227.33, AMP_Y + 4 * G), 90, None, FLAT),
     "SW1": ("pitch_detector:Mode_Switch", "JS202011AQN",
             "Button_Switch_THT:SW_CK_JS202011AQN_DPDT_Angled", "C221662",
             (187.96, 142.24), 0, None, {"Reference": (1.27, -2.54), "Value": (5.08, 16.51)}),
-    "J6": ("Connector_Generic:Conn_01x02", "From amp 1x2 F", SOCKET % 2, "C22373888",
-           (218.44, 149.86), 0, "y", {"Reference": (0, -2.54), "Value": (0, 5.08)}),
     "J7": ("Connector_Generic:Conn_01x02", "Speaker (JST PH)",
            "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical", "C131337",
-           (RIGHT_X, 149.86), 0, None, {"Reference": (0, -2.54), "Value": (2.54, 5.08)}),
+           (276.86, AMP_Y), 0, None, {"Reference": (0, -2.54), "Value": (-2.54, 5.08)}),
     "C3": ("Device:C", "100nF", C0805, "C49678", (33.02, 163.83), 0, None, UP),
     "C6": ("Device:C", "22uF", C0805, "C45783", (53.34, 163.83), 0, None, UP),
     "C5": ("Device:C", "100nF", C0805, "C49678", (73.66, 163.83), 0, None, UP),
+    "C10": ("Device:C", "100nF", C0805, "C49678", (93.98, 163.83), 0, None, UP),
     # The microphone's own quiet supply
     "R6": ("Device:R", "100", R0805, "C17408", (43.18, 105.41), 0, None,
            {"Reference": (-3.81, -1.27), "Value": (-3.81, 1.27)}),
@@ -213,25 +230,26 @@ NETS = {
     "DC": [("U1", "B3"), ("J3", "A0")],
     "TFT_RST": [("U1", "B4"), ("J3", "RESET")],
     "LED+": [("R3", "2"), ("J3", "LED+")],
-    "BCLK": [("J1", "D3"), ("J4", "BCLK")],
-    "LRC": [("J1", "D4"), ("J4", "LRC")],
-    "DIN": [("J1", "D5"), ("J4", "DIN")],
-    "SPK1": [("J6", "1"), ("J7", "1")],
-    "SPK2": [("J6", "2"), ("J7", "2")],
+    "BCLK": [("J1", "D3"), ("U3", "BCLK")],
+    "LRC": [("J1", "D4"), ("U3", "LRCLK")],
+    "DIN": [("J1", "D5"), ("U3", "DIN")],
+    "SPK1": [("U3", "OUTP"), ("J7", "1")],
+    "SPK2": [("U3", "OUTN"), ("J7", "2")],
+    "SD_MODE": [("U3", "SD_MODE"), ("R7", "2")],
     "MIC_VCC": [("J5", "VCC"), ("R6", "1"), ("C4", "1")],
     "BAT+": [("J8", "1"), ("Q1", "D")],
     "VBAT": [("Q1", "S"), ("C7", "1"), ("SW2", "ON"), ("L1", "1"), ("U2", "VIN")],
     "EN": [("SW2", "COMMON"), ("U2", "EN")],
     "SW": [("L1", "2"), ("U2", "SW")],
     "FB": [("U2", "FB"), ("R4", "2"), ("R5", "1")],
-    "+5V": [("U2", "VOUT"), ("R4", "1"), ("C8", "1"), ("C9", "1"), ("J2", "5V"), ("R6", "2"), ("RV1", "3"), ("R3", "1"), ("J4", "VIN"),
-            ("C3", "1"), ("C6", "1")],
+    "+5V": [("U2", "VOUT"), ("R4", "1"), ("C8", "1"), ("C9", "1"), ("J2", "5V"), ("R6", "2"), ("RV1", "1"), ("R3", "1"), ("U3", "7"), ("U3", "8"),
+            ("R7", "1"), ("C3", "1"), ("C6", "1"), ("C10", "1")],
     "+3V3": [("J2", "3V3"), ("U1", "VCC"), ("U1", "DIR"), ("J3", "VCC"), ("C5", "1")],
-    "GND": [("J5", "GND"), ("C1", "2"), ("C2", "2"), ("RV1", "1"), ("RV1", "MP"),
+    "GND": [("J5", "GND"), ("C1", "2"), ("C2", "2"), ("RV1", "3"), ("RV1", "MP"),
             ("J1", "GND"), ("J2", "GND"), ("U1", "GND"), ("U1", "~{OE}"),
             ("U1", "A5"), ("U1", "A6"), ("U1", "A7"), ("U1", "A8"),
-            ("J3", "LED-"), ("J3", "CS"), ("J3", "GND"), ("J4", "GND"), ("SW1", "GUITAR"),
-            ("C3", "2"), ("C4", "2"), ("C5", "2"), ("C6", "2"),
+            ("J3", "LED-"), ("J3", "CS"), ("J3", "GND"), ("SW1", "GUITAR"),
+            ("U3", "3"), ("U3", "11"), ("U3", "15"), ("U3", "EP"), ("C10", "2"), ("C3", "2"), ("C4", "2"), ("C5", "2"), ("C6", "2"),
             ("J8", "2"), ("Q1", "G"), ("C7", "2"), ("SW2", "OFF"), ("U2", "GND"),
             ("R5", "2"), ("C8", "2"), ("C9", "2")],
 }
@@ -279,11 +297,12 @@ WIRES = {
     "TFT_RST": [[P("U1", "B4"), P("J3", "RESET")]],
     "LED+": [[P("R3", "2"), P("J3", "LED+")]],
     "MODE": [elbow(P("J1", "D2"), 160.02, P("SW1", "COMMON"))],
-    "DIN": [elbow(P("J1", "D5"), 165.1, P("J4", "DIN"))],
-    "BCLK": [elbow(P("J1", "D3"), 170.18, P("J4", "BCLK"))],
-    "LRC": [elbow(P("J1", "D4"), 175.26, P("J4", "LRC"))],
-    "SPK1": [[P("J6", "1"), P("J7", "1")]],
-    "SPK2": [[P("J6", "2"), P("J7", "2")]],
+    "DIN": [elbow(P("J1", "D5"), 165.1, P("U3", "DIN"))],
+    "BCLK": [elbow(P("J1", "D3"), 170.18, P("U3", "BCLK"))],
+    "LRC": [elbow(P("J1", "D4"), 175.26, P("U3", "LRCLK"))],
+    "SPK1": [[P("U3", "OUTP"), P("J7", "1")]],
+    "SPK2": [[P("U3", "OUTN"), P("J7", "2")]],
+    "SD_MODE": [[P("U3", "SD_MODE"), P("R7", "2")]],
     "MIC_VCC": [[P("J5", "VCC"), P("C4", "1")], [(43.18, 101.6), P("R6", "1")]],
     "BAT+": [[P("J8", "1"), P("Q1", "D")]],
     "VBAT": [[P("Q1", "S"), P("L1", "1")], [(58.42, 38.1), P("C7", "1")],
@@ -317,9 +336,9 @@ def down(ref, pin):
     power("GND", (x, y), (x, y + G))
 
 
-for ref in ("C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "R5"):
+for ref in ("C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "R5"):
     down(ref, "2")
-down("RV1", "1")
+down("RV1", "3")
 down("U1", "GND")
 down("Q1", "G")
 side("SW2", "OFF", G)
@@ -331,8 +350,10 @@ power("+5V", P("U2", "VOUT"), (167.64, 50.8), (167.64, 48.26))
 side("RV1", "MP", -G)
 side("J1", "GND", G)
 side("U1", "~{OE}", G)
-for ref, pin in (("J3", "LED-"), ("J3", "CS"), ("J3", "GND"), ("J4", "GND"), ("SW1", "GUITAR")):
+for ref, pin in (("J3", "LED-"), ("J3", "CS"), ("J3", "GND"), ("U3", "3"), ("SW1", "GUITAR")):
     side(ref, pin, -G)
+for pin in ("11", "15", "EP"):
+    side("U3", pin, G)
 side("J5", "GND", G)
 x, y = P("J2", "GND")
 power("GND", (x, y), (x - G, y), (x - G, y + 5.08))
@@ -342,7 +363,7 @@ power("GND", (ax, ay), (ax - G, ay), (ax - G, ay + 12.7))
 for a in ("A6", "A7", "A8"):
     WIRES["GND"].append([P("U1", a), (ax - G, P("U1", a)[1])])
 
-for ref in ("C3", "C6"):
+for ref in ("C3", "C6", "C10"):
     x, y = P(ref, "1")
     power("+5V", (x, y), (x, y - G))
 x, y = P("C5", "1")
@@ -351,12 +372,15 @@ x, y = P("J2", "5V")
 power("+5V", (x, y), (x - 5.08, y), (x - 5.08, y - G))
 x, y = P("R6", "2")
 power("+5V", (x, y), (x, y + G), rot=180)
-x, y = P("RV1", "3")
+x, y = P("RV1", "1")
 power("+5V", (x, y), (x, y - G))
 x, y = P("R3", "1")
 power("+5V", (x, y), (x - 3.81, y), (x - 3.81, y - G))
-x, y = P("J4", "VIN")
-power("+5V", (x, y), (x - 10.16, y), (x - 10.16, y - G))
+x, y = P("U3", "7")
+power("+5V", (x, y), (x - 5.08, y), (x - 5.08, y + 2 * G), rot=180)
+WIRES["+5V"].append([P("U3", "8"), (x - 5.08, y + G)])
+x, y = P("R7", "1")
+power("+5V", (x, y), (x, y + G), rot=180)
 x, y = P("J2", "3V3")
 power("+3V3", (x, y), (x - 10.16, y), (x - 10.16, y - G))
 x, y = P("U1", "VCC")
@@ -382,7 +406,7 @@ LABELS = [("MIC_OUT", (38.1, 96.52)), ("FILT1", (67.31, 96.52)), ("AUDIO", (99.0
           ("TFT_RST", (215.9, 86.36)), ("LED+", (229.87, 63.5)), ("MIC_VCC", (36.83, 101.6)),
           ("BAT+", (33.02, 38.1)), ("VBAT", (63.5, 38.1)), ("EN", (82.55, 50.8)),
           ("SW", (111.76, 38.1)), ("FB", (116.84, 55.88)),
-          ("SPK1", (227.33, 149.86)), ("SPK2", (227.33, 152.4))]
+          ("SD_MODE", (231.14, AMP_Y + 4 * G)), ("SPK1", (267.97, AMP_Y)), ("SPK2", (267.97, AMP_Y + G))]
 
 
 # --------------------------------------------------------- check wiring ---
@@ -540,7 +564,7 @@ for (ref, num), pp in sorted(pinpos.items()):
 # Notes and module outlines
 NOTES = [
     ("Pitch detector: guitar and piano tuner with metronome", 20.32, 22.86, 3.0),
-    ("Every module plugs into a socket. JLCPCB solders the rest.", 20.32, 27.94, 1.5),
+    ("The Nano, screen and microphone plug into sockets. JLCPCB solders the rest.", 20.32, 27.94, 1.5),
     ("Battery power: Q1 blocks a reversed battery, U2 makes a steady 5 V from 4.5 V down to about 2.5 V.\nOff, it disconnects the battery, so USB can stay plugged in.", 175.26, 33.02, 1.27),
     ("Microphone\nMAX4466", 20.32, 88.9, 1.8),
     ("Noise filter: two stages, about 1 kHz each", 50.8, 88.9, 1.5),
@@ -551,8 +575,7 @@ NOTES = [
     ("Amp MAX98357A", RIGHT_X, AMP_Y - 5.08, 1.8),
     ("Tuner / metronome speed knob", 71.12, 119.38, 1.5),
     ("Guitar / piano switch", 180.34, 137.16, 1.5),
-    ("Two short wires from the amp's screw terminal to J6", 208.28, 142.24, 1.27),
-    ("C3 at the Nano, C6 at the amp, C5 at U1", 27.94, 180.34, 1.27),
+    ("C3 at the Nano, C6 and C10 at the amp, C5 at U1", 27.94, 180.34, 1.27),
     ("Generated by pcb/generate_schematic.py", 20.32, 193.04, 1.27),
 ]
 for i, (s, x, y, size) in enumerate(NOTES):

@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory() as tmp:
 # pads and outlines of JLCPCB's own (EasyEDA) footprints with KiCad's. The slide
 # switches need none: their lever is on the same side in both.
 JLC_ROTATION_OFFSETS = {"PinSocket_1x": -90, "SOT-23": 180, "TerminalBlock_Phoenix_MKDS": 180,
-                        "SOT-563": 180, "TSSOP-20": -90, "Potentiometer_Alps_RK09K": -90,
+                        "SOT-563": 180, "TSSOP-20": -90, "TQFN-16": -90, "Potentiometer_Alps_RK09K": -90,
                         "JST_PH_B2B": 180}
 
 
@@ -120,7 +120,7 @@ VIEWS = [("top", ["--side", "top"]), ("bottom", ["--side", "bottom"]),
          ("angle", ["--side", "top", "--rotate", "310,0,25", "--perspective"])]
 # The same board with the modules plugged in (pcb/models.py makes the models)
 full = pcbnew.LoadBoard(BOARD)
-for ref, name in (("J1", "nano"), ("J3", "screen"), ("J4", "amp"), ("J5", "mic")):
+for ref, name in (("J1", "nano"), ("J3", "screen"), ("J5", "mic")):
     m = pcbnew.FP_3DMODEL()
     m.m_Filename = os.path.join(HERE, "3d", name + ".wrl")
     full.FindFootprintByReference(ref).Add3DModel(m)

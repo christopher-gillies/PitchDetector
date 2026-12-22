@@ -5,7 +5,7 @@ Writes pcb/pitch_detector.kicad_pcb and pcb/pitch_detector.kicad_pro.
 The matching schematic comes from pcb/generate_schematic.py; compare them with
     kicad-cli pcb drc --schematic-parity pcb/pitch_detector.kicad_pcb
 
-The Nano, screen, amplifier and microphone plug into sockets. The boost
+The Nano, screen and microphone plug into sockets. The boost
 converter follows TI's layout example (TPS61023 datasheet, figure 10-1).
 pcb/router.py finds the other tracks.
 
@@ -25,7 +25,6 @@ OUT = os.path.join(HERE, "pitch_detector.kicad_pcb")
 FPLIB = "/usr/share/kicad/footprints/"
 
 W, H = 100.0, 80.0
-NOTCH = (95.5, 43.0, 53.0)           # cut-out in the right edge for wires: x, y1, y2
 WIDTHS = {"+5V": 0.8, "+3V3": 0.4, "GND": 0.4, "BAT+": 1.0, "VBAT": 0.8, "MIC_VCC": 0.4,
           "SPK1": 0.6, "SPK2": 0.6}
 POWER = ("GND", "+5V", "+3V3")
@@ -69,13 +68,13 @@ NANO_A = ["D13", "3V3", "REF", "A0", "A1", "A2", "A3", "A4", "A5", "A6",
           "A7", "5V", "RST", "GND", "VIN"]
 SCREEN = ["LED-", "LED+", "SD_CS", "MOSI", "MISO", "SCK", "CS", "SCL", "SDA",
           "A0", "RESET", "NC1", "NC2", "NC3", "VCC", "GND"]
-AMP = ["LRC", "BCLK", "DIN", "GAIN", "SD", "GND", "VIN"]
+AMP = ["DIN", "GAIN_SLOT", "GND", "SD_MODE", "NC", "NC", "VDD", "VDD", "OUTP", "OUTN", "GND",
+       "NC", "NC", "LRCLK", "GND", "BCLK", "EP"]           # MAX98357AETE+T
 MIC = ["OUT", "GND", "VCC"]
 
 # Where the modules plug in: pin 1 of each socket
-NANO_X, NANO_YD, NANO_YA = 8.0, 56.5, 56.5 + 15.24
+NANO_X, NANO_YD, NANO_YA = 5.5, 55.8, 55.8 + 15.24     # USB socket at the board's edge
 SCREEN_X, SCREEN_Y = 11.0, 7.0
-AMP_X, AMP_Y = 88.5, 57.5            # pins run to the left; terminal at the bottom edge
 MIC_X, MIC_Y = 55.5, 75.0
 
 
@@ -111,17 +110,21 @@ PARTS = [
     socket("J3", "Screen 1x16 F", 16, "C22373902", SCREEN_X, SCREEN_Y, 0, pinmap("J3", SCREEN, {
         "LED-": "GND", "LED+": "LED+", "CS": "GND", "SCL": "SCL", "SDA": "SDA", "A0": "DC",
         "RESET": "TFT_RST", "VCC": "+3V3", "GND": "GND"})),
-    socket("J4", "Amp 1x7 F", 7, "C22373893", AMP_X, AMP_Y, 270, pinmap("J4", AMP, {
-        "LRC": "LRC", "BCLK": "BCLK", "DIN": "DIN", "GND": "GND", "VIN": "+5V"})),
     socket("J5", "Mic 1x3 F", 3, "C22373889", MIC_X, MIC_Y, 90, pinmap("J5", MIC, {
         "OUT": "MIC_OUT", "GND": "GND", "VCC": "MIC_VCC"})),
-    # Speaker: two short wires from the amp's terminal to J6, the speaker's plug in J7
-    socket("J6", "From amp 1x2 F", 2, "C22373888", 94.6, 67.5, 0, {"1": "SPK1", "2": "SPK2"}),
+    # Amplifier: outputs toward the speaker's plug, supply pins to the right. R7 makes it play
+    # left + right; with GAIN_SLOT open the gain is 9 dB, as on the breadboard's module.
+    ("U3", "MAX98357A", "Package_DFN_QFN", "TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm", "C910544",
+     87.0, 12.0, 90, pinmap("U3", AMP, {"DIN": "DIN", "GND": "GND", "SD_MODE": "SD_MODE", "VDD": "+5V",
+                                        "OUTP": "SPK1", "OUTN": "SPK2", "LRCLK": "LRC", "BCLK": "BCLK", "EP": "GND"})),
+    ("C10", "100nF", *C, "C49678", 90.4, 11.6, 90, {"1": "+5V", "2": "GND"}),
+    ("C6", "22uF", *C, "C45783", 90.4, 15.8, 270, {"1": "+5V", "2": "GND"}),
+    ("R7", "1M", *R, "C17514", 87.0, 16.8, 180, {"1": "+5V", "2": "SD_MODE"}),
     ("J7", "Speaker (JST PH)", "Connector_JST", "JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical", "C131337",
-     95.5, 58.5, 270, {"1": "SPK1", "2": "SPK2"}),
+     88.0, 5.2, 180, {"1": "SPK1", "2": "SPK2"}),
     ("J8", "Battery 3xAA 4.5V", "TerminalBlock_Phoenix",
      "TerminalBlock_Phoenix_MKDS-1,5-2_1x02_P5.00mm_Horizontal", "C474881",
-     84.5, 50.5, 90, {"1": "BAT+", "2": "GND"}),
+     69.5, 7.4, 180, {"1": "BAT+", "2": "GND"}),
     # Microphone filter and its quiet supply
     ("R1", "680", *R, "C17798", 55.5, 70.5, 90, {"1": "MIC_OUT", "2": "FILT1"}),
     ("C1", "220nF", *C, "C5378", 55.5, 66.6, 90, {"1": "FILT1", "2": "GND"}),
@@ -138,7 +141,7 @@ PARTS = [
     ("R3", "100", *R, "C17408", 16.0, 9.54, 180, {"1": "+5V", "2": "LED+"}),
     # Knob and switches. The switches' levers stick out of the right edge.
     ("RV1", "10k knob", "Potentiometer_THT", "Potentiometer_Alps_RK09K_Single_Vertical", "C351173",
-     75.5, 27.0, 90, {"1": "GND", "2": "KNOB", "3": "+5V", "MP": "GND"}),
+     75.5, 27.0, 90, {"1": "+5V", "2": "KNOB", "3": "GND", "MP": "GND"}),
     ("SW1", "JS202011AQN", *SLIDE, "C221662", 95.2, 17.0, 90,
      {"1": "GND", "2": "MODE", **unused("SW1", {3: "PIANO", 4: "4", 5: "5", 6: "6"})}),
     ("SW2", "JS202011AQN", *SLIDE, "C221662", 95.2, 35.0, 90,
@@ -155,21 +158,21 @@ PARTS = [
     ("R5", "100k", *R, "C96346", 66.7, 39.9, 90, {"1": "FB", "2": "GND"}),
     ("C8", "22uF", *C, "C45783", 73.6, 43.0, 270, {"1": "+5V", "2": "GND"}),
     ("C9", "22uF", *C, "C45783", 76.0, 43.0, 270, {"1": "+5V", "2": "GND"}),
-    # At the Nano and the amp
+    # At the Nano
     ("C3", "100nF", *C, "C49678", 35.94, 75.6, 0, {"1": "+5V", "2": "GND"}),
-    ("C6", "22uF", *C, "C45783", 69.4, 57.5, 180, {"1": "+5V", "2": "GND"}),
 ]
 
 # Pin-1-anchored parts: place so that pad "1" lands exactly on (x, y).
-ANCHOR_PIN1 = {"J1", "J2", "J3", "J4", "J5", "J6", "J7", "RV1", "SW1", "SW2"}
+ANCHOR_PIN1 = {"J1", "J2", "J3", "J5", "J7", "RV1", "SW1", "SW2"}
 
 # Where each reference label goes (None hides it; the board has its own labels).
-REF_POS = {**{r: None for r in ("J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "RV1", "SW1", "SW2")},
+REF_POS = {**{r: None for r in ("J1", "J2", "J3", "J5", "J7", "J8", "RV1", "SW1", "SW2")},
            "R1": (57.7, 70.5), "C1": (57.7, 66.6), "R2": (52.4, 71.4), "C2": (49.3, 66.2),
            "C4": (60.6, 68.5), "R6": (63.4, 68.5), "U1": (30, 25.6), "C5": (27, 37.7),
            "R3": (16.0, 11.3), "Q1": (72.4, 54.6), "C7": (63.8, 44.2), "L1": (73.6, 48),
            "U2": (66.6, 42.2), "R4": (69.2, 37.5), "R5": (66.7, 37.5), "C8": (73.6, 45.4),
-           "C9": (76.0, 45.4), "C3": (39.0, 75.6), "C6": (69.4, 59.3)}
+           "C9": (76.0, 45.4), "C3": (39.0, 75.6), "C6": (90.4, 18.2),
+           "C10": (90.4, 9.2), "U3": (83.9, 12.0), "R7": (87.0, 18.5)}
 
 footprints = {}
 for ref, value, lib, name, lcsc, x, y, rot, padnets in PARTS:
@@ -218,7 +221,6 @@ def pad_xy(ref, num):
 # Sanity-check the sockets' directions.
 assert pad_xy("J1", 2) == (NANO_X + 2.54, NANO_YD), pad_xy("J1", 2)
 assert pad_xy("J3", 2) == (SCREEN_X, SCREEN_Y + 2.54), pad_xy("J3", 2)
-assert pad_xy("J4", 2) == (AMP_X - 2.54, AMP_Y), pad_xy("J4", 2)
 assert pad_xy("J5", 2) == (MIC_X + 2.54, MIC_Y), pad_xy("J5", 2)
 
 
@@ -239,8 +241,7 @@ def seg(x1, y1, x2, y2, layer=pcbnew.Edge_Cuts, width=0.1):
 
 
 RADIUS = 3.0
-NX, NY1, NY2 = NOTCH
-edge = [(RADIUS, 0), (W - RADIUS, 0)], [(W, RADIUS), (W, NY1), (NX, NY1), (NX, NY2), (W, NY2), (W, H - RADIUS)], \
+edge = [(RADIUS, 0), (W - RADIUS, 0)], [(W, RADIUS), (W, H - RADIUS)], \
        [(W - RADIUS, H), (RADIUS, H)], [(0, H - RADIUS), (0, RADIUS)]
 for line in edge:
     for p, q in zip(line, line[1:]):
@@ -268,7 +269,6 @@ F, B = pcbnew.F_Cu, pcbnew.B_Cu
 router = Router(W, H)
 for x, y in HOLES:
     router.keepout.append((x - 1.6, y - 1.6, x + 1.6, y + 1.6, 1.6))   # leave room for a screw head
-router.keepout.append((NX, NY1, W, NY2, 0.5))
 
 pad_index = {}                  # (ref, pad) -> its place in the router's list for the net
 nc = 0
@@ -339,6 +339,13 @@ fixed([P("U2", 2), (67.8, 43.0)], "EN", 0.25)
 fixed([P("U2", 1), (69.2, 42.4), P("R4", 2)], "FB", 0.25)
 fixed([P("U2", 4), (72.6, 43.5), P("C8", 2), P("C9", 2)], "GND", 0.35)
 fixed([P("Q1", 2), (67.4, P("Q1", 2)[1]), (67.4, 49.0), P("L1", 1)], "VBAT", 0.8)
+fixed([P("Q1", 3), (73.0, 53.0)], "BAT+", 0.8)
+fixed([P("U3", 9), (87.75, 9.6), (88.0, 9.35), P("J7", 1)], "SPK1", 0.3)
+fixed([P("U3", 10), (87.25, 9.3), (86.0, 8.05), P("J7", 2)], "SPK2", 0.3)
+fixed([P("U3", 7), (89.0, 11.75), (89.8, 12.55), P("C10", 1)], "+5V", 0.25)
+fixed([P("U3", 8), (89.0, 11.25), (89.0, 11.75)], "+5V", 0.25)
+for pin in (3, 11, 15):         # ground pins, by way of the pad underneath
+    fixed([(87.0, 12.0), P("U3", pin)], "GND", 0.25)
 for x1, y1, x2, y2, name in [(70.4, 38.2, 77.2, 42.62, "+5V"), (68.3, 38.2, 71.0, 39.6, "+5V"),
                              (66.8, 43.9, 69.0, 49.8, "VBAT")]:
     zone([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], name, F, 0.2, priority=2, solid=True)
@@ -349,19 +356,27 @@ for x, y in GND_VIAS:
     router.copper.append(("GND", None, x, y, x, y, 0.4))
 
 router.add_pad("/EN", 0, (67.7, 42.9, 67.9, 43.1))        # carry on from the end of that track
-joined = {"/EN": [[pad_index["U2", "2"], len(router.pads["/EN"]) - 1]],
+router.add_pad("/BAT+", 0, (72.9, 52.9, 73.1, 53.1))
+joined = {"/BAT+": [[pad_index["Q1", "3"], len(router.pads["/BAT+"]) - 1]],
+          "/SPK1": [[pad_index["U3", "9"], pad_index["J7", "1"]]],
+          "/SPK2": [[pad_index["U3", "10"], pad_index["J7", "2"]]],
+          "/EN": [[pad_index["U2", "2"], len(router.pads["/EN"]) - 1]],
           "/FB": [[pad_index["U2", "1"], pad_index["R4", "2"]]],
           "/SW": [[pad_index["U2", "5"], pad_index["L1", "2"]]],
           "/VBAT": [[pad_index[p] for p in (("U2", "3"), ("L1", "1"), ("C7", "1"), ("Q1", "2"))]],
-          "+5V": [[pad_index[p] for p in (("U2", "6"), ("R4", "1"), ("C8", "1"), ("C9", "1"))]],
-          "GND": [[pad_index[p] for p in (("U2", "4"), ("C8", "2"), ("C9", "2"))]]}
-ORDER = ["FB", "EN", "MIC_OUT", "FILT1", "AUDIO", "MIC_VCC", "BAT+", "VBAT", "SPK1", "SPK2", "LED+",
+          "+5V": [[pad_index[p] for p in (("U2", "6"), ("R4", "1"), ("C8", "1"), ("C9", "1"))],
+                  [pad_index[p] for p in (("U3", "7"), ("U3", "8"), ("C10", "1"))]],
+          "GND": [[pad_index[p] for p in (("U2", "4"), ("C8", "2"), ("C9", "2"))],
+                  [pad_index["U3", p] for p in ("3", "11", "15", "17")]]}
+ORDER = ["FB", "EN", "MIC_OUT", "FILT1", "AUDIO", "MIC_VCC", "SPK1", "SPK2", "SD_MODE", "BAT+", "VBAT", "LED+",
          "SCL", "SDA", "DC", "TFT_RST", "D8", "D9", "D11", "D13", "LRC", "BCLK", "DIN", "MODE",
          "KNOB", "+3V3", "+5V", "GND"]
 tracks, vias = router.route([board_net(n) for n in ORDER],
                             lambda n: WIDTHS.get(n.lstrip("/"), 0.25), joined,
                             avoid={(board_net(n), pad_index["U2", p]) for n, p in
-                                   (("FB", "1"), ("EN", "2"), ("VBAT", "3"), ("GND", "4"), ("SW", "5"), ("+5V", "6"))})
+                                   (("FB", "1"), ("EN", "2"), ("VBAT", "3"), ("GND", "4"), ("SW", "5"), ("+5V", "6"))} |
+                                  {("/BAT+", pad_index["Q1", "3"]), ("+5V", pad_index["U3", "7"]),
+                                   ("+5V", pad_index["U3", "8"])})
 for name, layer, x1, y1, x2, y2, w in tracks:
     track([(x1, y1), (x2, y2)], name.lstrip("/"), w, (F, B)[layer])
 for name, x, y in vias:
@@ -410,34 +425,27 @@ text("LED-", 14.0, 6.2, 0.8)
 text("GND", 13.9, SCREEN_Y + 15 * 2.54, 0.8)
 text("ARDUINO NANO", 26, 62.6, 1.8)
 text("<- USB this end", 26, 66, 1.1)
-text("D12", NANO_X, 58.9, 0.8)
-text("D13", NANO_X, 69.3, 0.8)
-text("TX1", NANO_X + 35.56, 58.9, 0.8)
-text("VIN", NANO_X + 35.56, 69.3, 0.8)
+text("D12", NANO_X, 58.2, 0.8)
+text("D13", NANO_X, 68.5, 0.8)
+text("TX1", NANO_X + 35.56, 58.2, 0.8)
+text("VIN", NANO_X + 35.56, 68.5, 0.8)
 box(50.4, 55.6, 65.6, 77.0)
 text("MICROPHONE", 58, 57.4, 1.0)
 text("faces up", 58, 59.2, 0.9)
 for i, name in enumerate(MIC):
     text(name, MIC_X + i * 2.54, 78.4, 0.8, rot=90)
-box(71.5, 55.7, 90.3, 75.3)
-text("AMP", 81, 64, 1.8)
-text("MAX98357A", 81, 66.8, 1.0)
-text("screws this side", 81, 73.6, 0.9)
-text("LRC", AMP_X - 0.2, 60.0, 0.8)
-text("VIN", AMP_X - 6 * 2.54, 60.0, 0.8)
-text("FROM", 91.9, 67.6, 0.8, rot=90)
-text("AMP", 91.9, 71.2, 0.8, rot=90)
-text("SPEAKER", 91.9, 59.5, 0.8, rot=90)
-text("BATTERY 3 x AA", 84.5, 41.2, 1.0)
-text("+", 91.2, P("J8", 1)[1], 1.6)
-text("-", 91.2, P("J8", 2)[1], 1.6)
+text("SPEAKER", 80.0, 4.6, 0.9)
+text("BATTERY 3 x AA", 67.0, 15.6, 0.9)
+text("+", P("J8", 1)[0], 13.6, 1.5)
+text("-", P("J8", 2)[0], 13.6, 1.5)
 text("left: tuner", 80.5, 30.2, 0.9)
 text("right: metronome speed", 80.5, 32.0, 0.9)
-text("GUITAR", 91.0, 18.6, 0.9)
-text("PIANO", 91.4, 10.6, 0.9)
+text("GUITAR", 93.2, 18.4, 0.9, rot=90)
+text("PIANO", 93.2, 10.6, 0.9, rot=90)
 text("ON", 92.2, 36.6, 0.9)
 text("OFF", 92.0, 28.6, 0.9)
-text("Pitch detector", 24, 78.2, 1.1)
+text("Pitch detector", 83, 62, 2.4)
+text("guitar and piano tuner, metronome", 83, 66, 1.0)
 B_SILK = pcbnew.B_SilkS
 text("Pitch detector", 50, 34, 3.0, B_SILK)
 text("guitar and piano tuner, metronome", 50, 39, 1.5, B_SILK)

@@ -20,7 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NANO_D_ROW = "D12 D11 D10 D9 D8 D7 D6 D5 D4 D3 D2 GND1 RST1 RX0 TX1".split()
 NANO_A_ROW = "D13 3V3 REF A0 A1 A2 A3 A4 A5 A6 A7 5V RST2 GND2 VIN".split()
 SCREEN = "LED- LED+ SD_CS MOSI MISO SCK CS SCL SDA A0 RESET NC1 NC2 NC3 VCC GND".split()
-AMP = "LRC BCLK DIN GAIN SD GND VIN".split()
+# MAX98357AETE+T (Analog Devices datasheet, page 15); 17 is the pad underneath
+AMP = "DIN GAIN GND1 SD NC1 NC2 VDD1 VDD2 OUTP OUTN GND2 NC3 NC4 LRC GND3 BCLK EP".split()
 MIC = "OUT GND VCC".split()
 # 74LVC245 (TI SCAS218): 1 DIR, 2-9 A1-A8, 10 GND, 11-18 B8-B1, 19 OE, 20 VCC
 SHIFTER = "DIR A1 A2 A3 A4 A5 A6 A7 A8 GND B8 B7 B6 B5 B4 B3 B2 B1 OE VCC".split()
@@ -28,11 +29,12 @@ BOOST = "FB EN VIN GND SW VOUT".split()          # TPS61023, TI SLVSF14B section
 
 pin = {}
 for name, ref, pins in (("Nano", "J1", NANO_D_ROW), ("Nano", "J2", NANO_A_ROW), ("Screen", "J3", SCREEN),
-                        ("Amp", "J4", AMP), ("Mic", "J5", MIC), ("U1", "U1", SHIFTER), ("U2", "U2", BOOST)):
+                        ("Amp", "U3", AMP), ("Mic", "J5", MIC), ("U1", "U1", SHIFTER), ("U2", "U2", BOOST)):
     pin.update({f"{name}.{n}": (ref, str(i + 1)) for i, n in enumerate(pins)})
 
 # The circuit: each net and everything on it.
-# AO3401A: 1=G 2=S 3=D. Knob: 1 = fully left, 2 = wiper, 3 = fully right.
+# AO3401A: 1=G 2=S 3=D. Knob: 1 = fully left, 2 = wiper, 3 = fully right. The firmware
+# (knobTempo() in src/main.cpp) needs 5 V at fully left.
 # Switches (C&K JS202011): 2 is common; the lever at the pin 1 end joins 1 and 2.
 CIRCUIT = {
     "battery +":       ["J8.1", "Q1.3"],
@@ -40,8 +42,8 @@ CIRCUIT = {
     "enable":          ["SW2.2", "U2.EN"],
     "switching node":  ["L1.2", "U2.SW"],
     "feedback":        ["U2.FB", "R4.2", "R5.1"],
-    "5 V":             ["U2.VOUT", "R4.1", "C8.1", "C9.1", "Nano.5V", "Amp.VIN", "C6.1", "C3.1",
-                        "RV1.3", "R3.1", "R6.2"],
+    "5 V":             ["U2.VOUT", "R4.1", "C8.1", "C9.1", "Nano.5V", "Amp.VDD1", "Amp.VDD2", "R7.1", "C6.1", "C10.1", "C3.1",
+                        "RV1.1", "R3.1", "R6.2"],
     "3.3 V":           ["Nano.3V3", "U1.VCC", "U1.DIR", "C5.1", "Screen.VCC"],
     "microphone +":    ["R6.1", "C4.1", "Mic.VCC"],
     "microphone out":  ["Mic.OUT", "R1.1"],
@@ -61,10 +63,12 @@ CIRCUIT = {
     "I2S clock":       ["Nano.D3", "Amp.BCLK"],
     "I2S side":        ["Nano.D4", "Amp.LRC"],
     "I2S data":        ["Nano.D5", "Amp.DIN"],
-    "speaker 1":       ["J6.1", "J7.1"],
-    "speaker 2":       ["J6.2", "J7.2"],
+    "speaker 1":       ["Amp.OUTP", "J7.1"],
+    "speaker 2":       ["Amp.OUTN", "J7.2"],
+    "amp mode":        ["Amp.SD", "R7.2"],
     "ground":          ["J8.2", "Q1.1", "C7.2", "SW2.3", "U2.GND", "R5.2", "C8.2", "C9.2", "Nano.GND1",
-                        "Nano.GND2", "Amp.GND", "C6.2", "C3.2", "RV1.1", "RV1.MP", "SW1.1", "C1.2", "C2.2",
+                        "Nano.GND2", "Amp.GND1", "Amp.GND2", "Amp.GND3", "Amp.EP", "C6.2", "C10.2",
+                        "C3.2", "RV1.3", "RV1.MP", "SW1.1", "C1.2", "C2.2",
                         "C4.2", "C5.2", "Mic.GND", "U1.GND", "U1.OE", "U1.A5", "U1.A6", "U1.A7", "U1.A8",
                         "Screen.LED-", "Screen.CS", "Screen.GND"],
 }
@@ -142,8 +146,8 @@ expect("Nano D row", offset(at("J1", 1), at("J1", 15)), (35.56, 0))
 expect("Nano rows", offset(at("J1", 1), at("J2", 1)), (0, 15.24))
 # Screen, picture up and upright: pins down its left side, LED- at the top.
 expect("Screen pins", offset(at("J3", 1), at("J3", 16)), (0, 38.1))
-# Amp, parts up, screw terminal toward the bottom edge: LRC at the right.
-expect("Amp pins", offset(at("J4", 1), at("J4", 7)), (-15.24, 0))
+# Knob: pins toward the player, the fully-left one at the left.
+expect("Knob pins", offset(at("RV1", 1), at("RV1", 3)), (5.0, 0))
 # Microphone, capsule up, pins toward the bottom edge: OUT at the left.
 expect("Microphone pins", offset(at("J5", 1), at("J5", 3)), (5.08, 0))
 
@@ -155,8 +159,8 @@ def around(ref, left, top, right, bottom):
 
 
 boxes = {"Nano": around("J1", -3.9, -1.4, 39.4, 16.7), "Screen": around("J3", -1.1, -3.9, 49.9, 41.9),
-         "Amp": around("J4", -16.6, -1.4, 1.3, 18.1), "Microphone": around("J5", -5.0, -19.4, 10.1, 1.6),
-         "Knob": around("RV1", -2.5, -11.5, 7.5, 1.0), "Battery terminal": around("J8", -5.4, -7.6, 4.8, 2.6)}
+         "Microphone": around("J5", -5.0, -19.4, 10.1, 1.6),
+         "Knob": around("RV1", -2.5, -11.5, 7.5, 1.0), "Battery terminal": around("J8", -7.6, -5.4, 2.6, 4.8)}
 names = list(boxes)
 for i, a in enumerate(names):
     for b in names[i + 1:]:

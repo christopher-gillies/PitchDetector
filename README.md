@@ -94,9 +94,9 @@ The compact Nano layout swaps the last two: `D9` goes to A3 (B3 to screen A0) an
 
 ## Printed circuit board
 
-A ready-to-order board for the Nano version, with 3 × AA battery power added. JLCPCB solders every part, including the sockets. The Nano, screen, microphone and amp plug in.
+A ready-to-order board for the Nano version, with 3 × AA battery power added. JLCPCB solders every part, including the amplifier chip and the sockets. The Nano, screen and microphone plug in.
 
-<img src="docs/pcb/assembled.png" alt="3D view of the board with the screen, Nano, microphone, amp and knob in place" width="700">
+<img src="docs/pcb/assembled.png" alt="3D view of the board with the screen, Nano, microphone and knob in place" width="700">
 
 | [Top](docs/pcb/top.png) | [Bottom](docs/pcb/bottom.png) |
 |---|---|
@@ -104,12 +104,13 @@ A ready-to-order board for the Nano version, with 3 × AA battery power added. J
 
 100 × 80 mm, 2 layers, M3 holes in the corners. **It has been checked and simulated, but not built yet.**
 
-**Before ordering, [print it at actual size](docs/pcb/actual_size.pdf)** (US Letter, 100% scale; the ruler must measure 100 mm) and lay your modules on it. The outlines of the screen, microphone and amp were measured from photos, not datasheets.
+**Before ordering, [print it at actual size](docs/pcb/actual_size.pdf)** (US Letter, 100% scale; the ruler must measure 100 mm) and lay your modules on it. The outlines of the screen and microphone were measured from photos, not datasheets.
 
 [<img src="docs/pcb/schematic.png" alt="Schematic of the board" width="800">](docs/pcb/schematic.pdf)
 
 ### Differences from the breadboard
 
+- **The amplifier is a chip on the board** (U3), the same MAX98357A as on the plug-in module, with the same volume setting.
 - **Battery power:** 3 × AA (4.5 V) into the screw terminal. Q1 protects against batteries put in backwards, and U2 makes a steady 5 V as the batteries run down.
 - **R1 and R2 are 680 Ω**, the nearest standard value to the 650 Ω measured on the breadboard. The clean, real-piano and noisy-room tests pass with them.
 - **R6 and C4** keep noise on the 5 V line out of the microphone.
@@ -118,9 +119,9 @@ A ready-to-order board for the Nano version, with 3 × AA battery power added. J
 
 ### Plugging it together
 
-1. The Nano, screen, microphone and amp need their **pin headers already soldered on**. Buy them that way if you don't want to solder.
-2. Plug each into its labeled socket: Nano with USB at the left edge, screen picture up, microphone facing up, amp with its screw terminal toward the bottom edge.
-3. **Speaker:** plug it into SPEAKER, and run two short wires from the amp's screw terminal to AMP FROM. Or skip both and screw the speaker's wires straight into the amp.
+1. The Nano, screen and microphone need their **pin headers already soldered on**. Buy them that way if you don't want to solder.
+2. Plug each into its labeled socket: Nano with USB at the left edge, screen picture up, microphone facing up.
+3. **Speaker:** plug it into SPEAKER, a 2-pin JST PH (2.0 mm) socket. Use a 4 to 8 Ω speaker; either wire can go on either pin.
 4. **Battery holder:** red wire to **+**, black to **−**.
 5. Turn the knob fully left for the tuner, and to the right for the metronome.
 
@@ -133,28 +134,34 @@ The files are in [`pcb/jlcpcb/`](pcb/jlcpcb).
 1. Upload `pitch_detector_gerbers.zip`. The defaults are fine: 2 layers, 1.6 mm.
 2. Turn on **PCB Assembly**, top side. Choose **Standard** if Economic won't solder the through-hole parts (sockets, knob, switches, terminal).
 3. Upload `bom.csv` and `cpl.csv`, and check that every line found its part and is in stock.
-4. **Check the placement preview.** Pin 1 of U1 is at its lower right, and pin 1 of U2 at its upper left. Q1's single leg points right, toward the battery terminal. The terminal's wire openings face right, and both switch levers stick out over the right edge. Every socket sits on its holes. The turns for U1, U2, the knob, switches and speaker socket come from comparing part drawings and have not been seen in JLCPCB's preview yet. If one is wrong, turn it there.
+4. **Check the placement preview.** Every socket should sit on its holes. Compare each part's pin 1 mark with the [top view](docs/pcb/top.png):
+   - Pin 1 is at the lower right on U1, the upper left on U2 and the lower left on U3.
+   - Q1's single leg points right.
+   - The battery terminal's wire openings face the board's top edge.
+   - Both switch levers stick out over the right edge.
+
+   The turns for U1, U2, U3, the knob, switches and speaker socket come from comparing part drawings and have not been seen in JLCPCB's preview yet. If one is wrong, turn it there.
 
 | Ref | Part | LCSC |
 |---|---|---|
 | J1, J2 | 1×15 socket (Nano) | C22373901 |
 | J3 | 1×16 socket (screen) | C22373902 |
-| J4 | 1×7 socket (amp) | C22373893 |
 | J5 | 1×3 socket (microphone) | C22373889 |
-| J6 | 1×2 socket (from the amp) | C22373888 |
 | J7 | JST PH 2-pin (speaker) | C131337 |
 | J8 | 5 mm screw terminal (battery) | C474881 |
 | RV1 | 10 kΩ knob, Alps RK09K1130A70 | C351173 |
 | SW1, SW2 | Slide switch, C&K JS202011AQN | C221662 |
 | U1 | SN74LVC245A level shifter | C7848 |
 | U2 | TPS61023 5 V converter | C919459 |
+| U3 | MAX98357AETE+T amplifier | C910544 |
 | Q1 | AO3401A MOSFET | C15127 |
 | L1 | 1 µH inductor | C42193 |
 | R1, R2 | 680 Ω | C17798 |
 | R3, R6 | 100 Ω | C17408 |
 | R4 / R5 | 732 kΩ / 100 kΩ | C17816 / C96346 |
+| R7 | 1 MΩ | C17514 |
 | C1, C2 | 220 nF | C5378 |
-| C3, C5 | 100 nF | C49678 |
+| C3, C5, C10 | 100 nF | C49678 |
 | C4, C6–C9 | 22 µF | C45783 |
 
 ### Opening it in KiCad, and the simulation
@@ -178,12 +185,14 @@ The simulation checks the microphone filter against the breadboard's, the ADC's 
 
 <img src="docs/case/closed.png" alt="The closed case" width="420"> <img src="docs/case/exploded.png" alt="The case taken apart" width="420">
 
-Four parts in [`case/stl/`](case/stl), 107 × 87 × 50 mm without the knob. The screen looks out through a sloped frame, the speaker plays through slots in the bottom ([picture](docs/case/back.png)), and the batteries have their own door.
+Four parts in [`case/stl/`](case/stl), 107 × 140 × 28 mm; the knob adds 13 mm. The batteries and speaker sit behind the board instead of under it, which keeps the case thin. The speaker plays through slots in the top, and the batteries have their own door [underneath](docs/case/back.png).
+
+**Get a small speaker** no larger than 20 × 40 × 6 mm with a JST PH 2.0 plug. The case is drawn for MikroE's [8 Ω, 2 W cavity speaker](https://www.mikroe.com/blog/speaker-with-ph20-female-connector) (40 × 20 × 5.8 mm).
 
 **Measure first.** These sizes are estimates. They are at the top of [`case/generate_case.py`](case/generate_case.py), marked `(m)`:
 
-- battery holder: 48 × 58 × 16 mm
-- speaker: 31 × 70 × 17 mm
+- battery holder: 58 × 48 × 16 mm
+- speaker: 20 × 40 × 5.8 mm
 - the screen's visible area and the height of its glass
 - the microphone's position and height
 
@@ -200,10 +209,11 @@ The script also checks that nothing overlaps and that the loaded board slides in
 
 **Put together:**
 
-1. Tape the battery holder to the inside of its door, open side up. Set the speaker face down in its four corners.
-2. Lead both cables through the notch in the board's right edge and connect them.
-3. Slide the board up into the shell, close the bottom, and fasten it with four M3 × 16 mm screws from below. They go through the bottom's posts and the board.
-4. Fasten the door with two M3 × 8 mm screws, stick on four rubber feet at least 3 mm high so the speaker isn't covered, and push the knob on.
+1. Stick the speaker into its frame under the top with thin double-sided tape around its rim, sound side toward the slots.
+2. Tape the battery holder to the inside of its door, open side up.
+3. Slide the board up into the shell and connect both cables at its rear edge.
+4. Close the bottom and fasten it with six M3 × 16 mm screws. Four of them go through the board.
+5. Hook the battery door in on one side and fasten the other with one M3 × 8 mm screw. Push the knob on.
 
 **Selling it:** build and use one yourself first. Electronics sold as a finished product usually need radio-interference (EMC) compliance, such as FCC rules in the US and CE marking in the EU, so check what applies where you sell.
 

@@ -76,11 +76,6 @@ save("screen", pins(16, 0, -2.54),
      box(4.4, -3.2, top + 2.4, 42.6, -36.0, top + 2.6, GLASS),
      box(7.0, -5.0, top + 2.6, 42.0, -33.0, top + 2.65, (.05, .12, .10)),
      box(12, 3.9, BOARD_Z - 2.8, 38, -13, BOARD_Z, SILVER))          # SD card slot underneath
-save("amp", pins(7, 0, -2.54),
-     box(-1.4, 1.3, BOARD_Z, 18.1, -16.6, top, PURPLE),
-     box(11.6, -3.4, top, 19.0, -11.8, top + 8.5, GREEN),            # screw terminal
-     *[cylinder(15.3, y, top + 8.5, top + 8.6, 2.6, SILVER) for y in (-5.9, -9.4)],
-     box(4.6, -6.2, top, 7.6, -9.2, top + .8, BLACK))
 save("mic", pins(3, 0, -2.54),
      box(-1.6, 5.0, BOARD_Z, 19.4, -10.1, top, (.45, .03, .30)),
      cylinder(12.2, -2.54, top, top + 6.0, 9.7, SILVER), cylinder(12.2, -2.54, top + 6.0, top + 6.1, 8.0, BLACK))
