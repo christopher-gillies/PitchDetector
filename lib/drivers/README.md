@@ -11,6 +11,8 @@ Four small drivers for the ATmega328P (Arduino Uno or Nano, or the bare chip at 
 
 Read them in that order. `font.h` holds the letter shapes.
 
+**Datasheets:** the registers are described in the [ATmega328P datasheet](../../datasheets/atmega328p.pdf): pins in chapter 14, Timer0 in 15, SPI in 19 and the serial port in 20. The screen's commands are in chapter 10 of the [ST7735R datasheet](../../datasheets/st7735r.pdf).
+
 ## Example
 
 ```cpp

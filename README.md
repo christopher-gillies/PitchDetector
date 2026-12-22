@@ -1,6 +1,6 @@
 # PitchDetector
 
-A tuner for guitar and piano, and a metronome, on an Arduino Uno or Nano (ATmega328P). It listens through a microphone, finds the pitch and shows the note, and how flat or sharp it is, on a 1.8" TFT color screen (KMR-1.8 SPI, ST7735).
+A tuner for guitar and piano, and a metronome, on an Arduino [Uno](datasheets/arduino-uno.pdf) or [Nano](datasheets/arduino-nano.pdf) ([ATmega328P](datasheets/atmega328p.pdf)). It listens through a microphone, finds the pitch and shows the note, and how flat or sharp it is, on a 1.8" TFT color screen (KMR-1.8 SPI, ST7735).
 
 ![Example screens: in tune, flat, sharp and metronome](hardware/screen.png)
 
@@ -48,12 +48,14 @@ The breadboard drawings are tidied versions, not exact hole positions from the [
 
 ## Connections and parts
 
+**Datasheets** for every chip and board part are in [`datasheets/`](datasheets/README.md).
+
 | Part | Connection |
 |---|---|
-| Mic amp OUT | R1, R2 low-pass filter, then `A0` |
+| Mic amp ([MAX4466](datasheets/max4466.pdf)) OUT | R1, R2 low-pass filter, then `A0` |
 | Mic amp VCC / GND | 5 V / GND |
 | TFT screen | `D8`, `D9`, `D11`, `D13` through the 74LVC245 level shifter ([details](#tft-screen-connections)) |
-| Speaker amp (MAX98357A) | LRC to `D4`, BCLK to `D3`, DIN to `D5`, VIN to 5 V, GND to GND. Leave GAIN and SD open |
+| Speaker amp ([MAX98357A](datasheets/max98357a.pdf)) | LRC to `D4`, BCLK to `D3`, DIN to `D5`, VIN to 5 V, GND to GND. Leave GAIN and SD open |
 | Speaker | The amp's screw terminals. Neither speaker wire may touch GND |
 | Knob (optional) | Left leg to 5 V, middle to `A1`, right leg to GND |
 | Mode (optional) | A wire from `D2` to GND = guitar; left open = piano. Or a push button from `D2` to GND: each press changes it |
@@ -65,10 +67,10 @@ The breadboard drawings are tidied versions, not exact hole positions from the [
 | C3, C4 (power smoothing, orange, marked `104`) | 0.1 µF |
 | C5 (next to the 74LVC245) | 0.1 µF |
 | R3 (screen backlight) | 100 Ω |
-| U2 (level shifter) | SN74LVC245A, DIP-20 |
+| U2 (level shifter) | [SN74LVC245A](datasheets/sn74lvc245a.pdf), DIP-20 |
 | Knob (potentiometer) | 10 kΩ is ideal; 1 kΩ to 100 kΩ works |
 | Speaker | 4 to 8 Ω |
-| TFT screen | KMR-1.8 SPI, ST7735, 128x160 |
+| TFT screen | KMR-1.8 SPI, [ST7735](datasheets/st7735r.pdf), 128x160 |
 
 Together R1, R2, C1 and C2 cut off at about 420 Hz (-3 dB). Higher notes are quieter but still detected.
 
@@ -195,64 +197,64 @@ The files are in [`pcb/plugin/jlcpcb/`](pcb/plugin/jlcpcb) and [`pcb/soldered/jl
 
 | Ref | Part | LCSC |
 |---|---|---|
-| C1, C2 | 220nF | C5378 |
-| C3, C5 | 100nF | C49678 |
-| C4, C6, C7, C8, C9 | 22uF | C45783 |
-| J1, J2 | Nano D-row 1x15 F / Nano A-row 1x15 F | C22373901 |
-| J3 | Screen 1x16 F | C22373902 |
-| J4 | Amp 1x7 F | C22373893 |
-| J5 | Mic 1x3 F | C22373889 |
-| J6 | From amp 1x2 F | C22373888 |
-| J7 | Speaker (JST PH) | C131337 |
-| J8 | Battery 3xAA 4.5V | C474881 |
-| L1 | 1uH | C42193 |
-| Q1 | AO3401A | C15127 |
-| R1, R2 | 680 | C17798 |
-| R3, R6 | 100 | C17408 |
-| R4 | 732k | C17816 |
-| R5 | 100k | C96346 |
-| RV1 | 10k knob | C470294 |
-| SW1 | Guitar/piano | C127509 |
-| SW2 | JS202011AQN | C221662 |
-| U1 | SN74LVC245A | C7848 |
-| U2 | TPS61023 | C919459 |
+| C1, C2 | [220nF](datasheets/samsung-capacitors.pdf) | C5378 |
+| C3, C5 | [100nF](datasheets/yageo-capacitors.pdf) | C49678 |
+| C4, C6, C7, C8, C9 | [22uF](datasheets/samsung-capacitors.pdf) | C45783 |
+| J1, J2 | [Nano D-row 1x15 F / Nano A-row 1x15 F](datasheets/hc-pm254-sockets.pdf) | C22373901 |
+| J3 | [Screen 1x16 F](datasheets/hc-pm254-sockets.pdf) | C22373902 |
+| J4 | [Amp 1x7 F](datasheets/hc-pm254-sockets.pdf) | C22373893 |
+| J5 | [Mic 1x3 F](datasheets/hc-pm254-sockets.pdf) | C22373889 |
+| J6 | [From amp 1x2 F](datasheets/hc-pm254-sockets.pdf) | C22373888 |
+| J7 | [Speaker (JST PH)](datasheets/jst-ph.pdf) | C131337 |
+| J8 | [Battery 3xAA 4.5V](datasheets/kf301-terminal.pdf) | C474881 |
+| L1 | [1uH](datasheets/swpa-inductor.pdf) | C42193 |
+| Q1 | [AO3401A](datasheets/ao3401a.pdf) | C15127 |
+| R1, R2 | [680](datasheets/uniroyal-resistors.pdf) | C17798 |
+| R3, R6 | [100](datasheets/uniroyal-resistors.pdf) | C17408 |
+| R4 | [732k](datasheets/uniroyal-resistors.pdf) | C17816 |
+| R5 | [100k](datasheets/yageo-resistors.pdf) | C96346 |
+| RV1 | [10k knob](datasheets/rk09k-knob.pdf) | C470294 |
+| SW1 | [Guitar/piano](datasheets/k2-1102sp-button.pdf) | C127509 |
+| SW2 | [JS202011AQN](datasheets/js202011aqn-switch.pdf) | C221662 |
+| U1 | [SN74LVC245A](datasheets/sn74lvc245a.pdf) | C7848 |
+| U2 | [TPS61023](datasheets/tps61023.pdf) | C919459 |
 
 </details>
 <details><summary>Parts on the soldered board</summary>
 
 | Ref | Part | LCSC |
 |---|---|---|
-| C1, C2 | 220nF | C5378 |
-| C3, C5, C10, C13, C14, C17, C20 | 100nF | C49678 |
-| C4, C6, C7, C8, C9, C16, C18 | 22uF | C45783 |
-| C11, C12 | 22pF | C1804 |
-| C15, C19 | 1uF | C28323 |
-| J3 | Screen 1x16 F | C22373902 |
-| J7 | Speaker (JST PH) | C131337 |
-| J8 | Battery 3xAA 4.5V | C474881 |
-| J9 | Programming 2x3 F | C56182 |
-| L1 | 1uH | C42193 |
-| MK1 | GMI9767P | C234014 |
-| Q1 | AO3401A | C15127 |
-| R1, R2 | 680 | C17798 |
-| R3, R6 | 100 | C17408 |
-| R4 | 732k | C17816 |
-| R5, R13 | 100k | C96346 |
-| R7, R11, R12 | 1M | C17514 |
-| R8 | 10k | C17414 |
-| R9 | 1k | C17513 |
-| R10 | 2.2k | C17520 |
-| R14 | 1.5k | C4310 |
-| RV1 | 10k knob | C470294 |
-| SW1 | Guitar/piano | C127509 |
-| SW2 | JS202011AQN | C221662 |
-| U1 | SN74LVC245A | C7848 |
-| U2 | TPS61023 | C919459 |
-| U3 | MAX98357A | C910544 |
-| U4 | ATmega328P-AU | C14877 |
-| U5 | XC6206P332MR | C5446 |
-| U6 | MAX4466 | C7456762 |
-| Y1 | 16MHz | C164049 |
+| C1, C2 | [220nF](datasheets/samsung-capacitors.pdf) | C5378 |
+| C3, C5, C10, C13, C14, C17, C20 | [100nF](datasheets/yageo-capacitors.pdf) | C49678 |
+| C4, C6, C7, C8, C9, C16, C18 | [22uF](datasheets/samsung-capacitors.pdf) | C45783 |
+| C11, C12 | [22pF](datasheets/samsung-capacitors.pdf) | C1804 |
+| C15, C19 | [1uF](datasheets/samsung-capacitors.pdf) | C28323 |
+| J3 | [Screen 1x16 F](datasheets/hc-pm254-sockets.pdf) | C22373902 |
+| J7 | [Speaker (JST PH)](datasheets/jst-ph.pdf) | C131337 |
+| J8 | [Battery 3xAA 4.5V](datasheets/kf301-terminal.pdf) | C474881 |
+| J9 | [Programming 2x3 F](datasheets/programming-socket.pdf) | C56182 |
+| L1 | [1uH](datasheets/swpa-inductor.pdf) | C42193 |
+| MK1 | [GMI9767P](datasheets/gmi9767p-microphone.pdf) | C234014 |
+| Q1 | [AO3401A](datasheets/ao3401a.pdf) | C15127 |
+| R1, R2 | [680](datasheets/uniroyal-resistors.pdf) | C17798 |
+| R3, R6 | [100](datasheets/uniroyal-resistors.pdf) | C17408 |
+| R4 | [732k](datasheets/uniroyal-resistors.pdf) | C17816 |
+| R5, R13 | [100k](datasheets/yageo-resistors.pdf) | C96346 |
+| R7, R11, R12 | [1M](datasheets/uniroyal-resistors.pdf) | C17514 |
+| R8 | [10k](datasheets/uniroyal-resistors.pdf) | C17414 |
+| R9 | [1k](datasheets/uniroyal-resistors.pdf) | C17513 |
+| R10 | [2.2k](datasheets/uniroyal-resistors.pdf) | C17520 |
+| R14 | [1.5k](datasheets/uniroyal-resistors.pdf) | C4310 |
+| RV1 | [10k knob](datasheets/rk09k-knob.pdf) | C470294 |
+| SW1 | [Guitar/piano](datasheets/k2-1102sp-button.pdf) | C127509 |
+| SW2 | [JS202011AQN](datasheets/js202011aqn-switch.pdf) | C221662 |
+| U1 | [SN74LVC245A](datasheets/sn74lvc245a.pdf) | C7848 |
+| U2 | [TPS61023](datasheets/tps61023.pdf) | C919459 |
+| U3 | [MAX98357A](datasheets/max98357a.pdf) | C910544 |
+| U4 | [ATmega328P-AU](datasheets/atmega328p.pdf) | C14877 |
+| U5 | [XC6206P332MR](datasheets/xc6206.pdf) | C5446 |
+| U6 | [MAX4466](datasheets/max4466.pdf) | C7456762 |
+| Y1 | [16MHz](datasheets/crystal-16mhz.pdf) | C164049 |
 
 </details>
 
@@ -393,6 +395,7 @@ One wave has to be 8 to 78 samples long to be found. That is why low notes need 
 | `platformio.ini` | Board and library settings |
 | `run_tests.sh` | Runs every test |
 | `sim/` | The [tests and simulator](#simulation-overview) |
+| `datasheets/` | [Datasheets](datasheets/README.md) of the parts |
 | `hardware/` | Diagrams, build sheet and the scripts that draw them |
 
 | Chip part | Tuner | Metronome |
