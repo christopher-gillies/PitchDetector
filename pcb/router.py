@@ -109,6 +109,28 @@ class Router:
         return [(int(s) // n, int(s) % n // self.ny, int(s) % n % self.ny)
                 for s in out[:length][::-1]] or None
 
+    def drop(self, net, w=0.25, skip=()):
+        """Give each surface pad of a net with a copper pour a short track to its own via.
+        skip: indexes of pads that are already connected. Returns (tracks, vias) as route() does."""
+        tracks, vias = [], []
+        for i, pad in enumerate(self.pads[net]):
+            if pad[0] is None or i in skip:
+                continue
+            m, v = self.blocked(net, w)
+            i1, i2 = (max(0, round((pad[k] - 6) / STEP)) for k in (1, 2))
+            far = [(1, a, b) for a, b in zip(*np.nonzero(~v[i1:i1 + 80, i2:i2 + 80]))]
+            p = self.path(m, v, self.cells(pad), [(1, a + i1, b + i2) for _, a, b in far])
+            assert p, f"no room for a via at {net} pad {i}"
+            top = [q for q in p if q[0] == 0]
+            for a, b in zip(top, top[1:]):
+                seg = (net, 0, a[1] * STEP, a[2] * STEP, b[1] * STEP, b[2] * STEP, w)
+                tracks.append(seg)
+                self.add_line(*seg)
+            x, y = p[-1][1] * STEP, p[-1][2] * STEP
+            vias.append((net, x, y))
+            self.copper.append((net, None, x, y, x, y, self.via[0] / 2))
+        return tracks, vias
+
     def route(self, nets, widths, joined=(), avoid=(), tries=12):
         """nets: names in order. joined: {net: [[pad indexes already connected], ...]}.
         avoid: (net, pad index) of joined pads that new tracks must not start from.

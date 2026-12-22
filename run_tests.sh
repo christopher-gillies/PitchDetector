@@ -32,7 +32,7 @@ fi
 # Set FIRMWARE_ELF to test an already built file instead of building with PlatformIO.
 if [ -n "$FIRMWARE_ELF" ]; then ./build/firmware_test "$FIRMWARE_ELF"; exit; fi
 command -v pio >/dev/null || { echo "NOT RUN: PlatformIO (pio) is missing. Install: pip install platformio"; exit 3; }
-pio run
+pio run -e uno -e nano     # the soldered board runs the same program as the Nano
 # Six jobs, as many at once as the computer has processors. About a minute and a half in all.
 for env in uno nano; do for part in tuner noise metronome; do echo $env $part; done; done |
   xargs -P "$(getconf _NPROCESSORS_ONLN)" -n 2 sh -c \

@@ -6,8 +6,7 @@
 build/
 
 # KiCad local state and backups
-pcb/*.kicad_prl
-pcb/sim/*.kicad_prl
+pcb/**/*.kicad_prl
 pcb/**/*-backups/
 pcb/fp-info-cache
 ~*.lck

@@ -1,28 +1,32 @@
 """Export JLCPCB fabrication and assembly files, plus 3D renders.
 
-Usage:  python3 pcb/export_jlcpcb.py      (after pcb/generate_pcb.py)
+Usage:  python3 pcb/export_jlcpcb.py plugin|soldered      (after pcb/generate_pcb.py)
 
-Writes to pcb/jlcpcb/:
+Writes to pcb/<version>/jlcpcb/:
   pitch_detector_gerbers.zip   upload this as the PCB
   bom.csv                     assembly parts list (with LCSC part numbers)
   cpl.csv                     assembly placement (pick-and-place) file
 and renders (3D views, the schematics as PNG and PDF, and actual_size.pdf,
-a 1:1 print of the board) to docs/pcb/.
+a 1:1 print of the board) to docs/pcb/<version>/.
 """
 import csv
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from collections import defaultdict
 
 import pcbnew
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+VERSION = sys.argv[1] if len(sys.argv) > 1 else "plugin"
+assert VERSION in ("plugin", "soldered"), __doc__
+PCB = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(PCB)
+HERE = os.path.join(PCB, VERSION)
 BOARD = os.path.join(HERE, "pitch_detector.kicad_pcb")
 OUT = os.path.join(HERE, "jlcpcb")
-RENDERS = os.path.join(ROOT, "docs", "pcb")
+RENDERS = os.path.join(ROOT, "docs", "pcb", VERSION)
 
 LAYERS = "F.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
 
@@ -55,7 +59,9 @@ with tempfile.TemporaryDirectory() as tmp:
 # switches need none: their lever is on the same side in both.
 JLC_ROTATION_OFFSETS = {"PinSocket_1x": -90, "SOT-23": 180, "TerminalBlock_Phoenix_MKDS": 180,
                         "SOT-563": 180, "TSSOP-20": -90, "TQFN-16": -90, "Potentiometer_Alps_RK09K": -90,
-                        "JST_PH_B2B": 180}
+                        "JST_PH_B2B": 180,
+                        # Usual corrections for these packages, not compared with JLCPCB's drawings:
+                        "TQFP-32": -90, "SOT-353": 180}
 
 
 def jlc_rotation_offset(footprint_name):
@@ -117,16 +123,19 @@ with open(os.path.join(OUT, "cpl.csv"), "w", newline="") as f:
 
 # 3D renders (positive angles only: kicad-cli reads a leading '-' as an option)
 VIEWS = [("top", ["--side", "top"]), ("bottom", ["--side", "bottom"]),
-         ("angle", ["--side", "top", "--rotate", "310,0,25", "--perspective"])]
+         ("angle", ["--side", "top", "--rotate", "310,0,25", "--perspective", "--zoom", "0.75"])]
 # The same board with the modules plugged in (pcb/models.py makes the models)
 full = pcbnew.LoadBoard(BOARD)
-for ref, name in (("J1", "nano"), ("J3", "screen"), ("J5", "mic")):
+for ref, name in (("J1", "nano"), ("J3", "screen"), ("J4", "amp"), ("J5", "mic")):
+    if full.FindFootprintByReference(ref) is None:
+        continue
     m = pcbnew.FP_3DMODEL()
-    m.m_Filename = os.path.join(HERE, "3d", name + ".wrl")
+    m.m_Filename = os.path.join(PCB, "3d", name + ".wrl")
     full.FindFootprintByReference(ref).Add3DModel(m)
 with tempfile.TemporaryDirectory() as tmp:
-    shutil.copytree(os.path.join(HERE, "3d"), os.path.join(tmp, "3d"))
-    assembled = os.path.join(tmp, "assembled.kicad_pcb")
+    shutil.copytree(os.path.join(PCB, "3d"), os.path.join(tmp, "3d"))      # the boards look for ../3d
+    os.makedirs(os.path.join(tmp, "board"))
+    assembled = os.path.join(tmp, "board", "assembled.kicad_pcb")
     full.Save(assembled)
     jobs = [(BOARD, *v) for v in VIEWS] + [(assembled, "assembled", VIEWS[2][1])]
     procs = [subprocess.Popen(["kicad-cli", "pcb", "render", *extra, "--quality", "basic", "-w", "1200",
@@ -136,7 +145,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # The schematics, as PDF and PNG (pdftoppm is in poppler-utils)
 for sch, name in [(os.path.join(HERE, "pitch_detector.kicad_sch"), "schematic"),
-                  (os.path.join(HERE, "sim", "audio_power_sim.kicad_sch"), "simulation")]:
+                  (os.path.join(PCB, "sim", "audio_power_sim.kicad_sch"), "../simulation")]:
     pdf = os.path.join(RENDERS, name + ".pdf")
     run("sch", "export", "pdf", "-o", pdf, sch)
     subprocess.run(["pdftoppm", "-r", "150", "-png", "-singlefile", pdf,
@@ -146,7 +155,7 @@ for sch, name in [(os.path.join(HERE, "pitch_detector.kicad_sch"), "schematic"),
 # openings, holes, silkscreen and part outlines at 1:1 on US Letter, moved in from
 # the page corner (where printers can't print) and with a 100 mm ruler to
 # check the printer didn't scale it. Made from a copy: the board is unchanged.
-SHIFT = (40.0, 42.0)                      # board's top-left corner on the page, mm
+SHIFT = (40.0, 40.0)                      # board's top-left corner on the page, mm
 LAYER = pcbnew.Dwgs_User                  # drawing-only layer, never in the Gerbers
 
 
@@ -182,12 +191,12 @@ for item in (list(copy.GetFootprints()) + list(copy.GetDrawings()) +
              list(copy.GetTracks()) + list(copy.Zones())):
     item.Move(offset)
 x0, y0 = SHIFT
-label(copy, "Pitch detector - PCB at actual size (top view)", x0, 22, 4.0, left=True)
+label(copy, f"Pitch detector ({VERSION}) - PCB at actual size (top view)", x0, 22, 4.0, left=True)
 label(copy, "US Letter, landscape. Print at 100% / \"Actual size\" (turn off \"Fit to page\").",
       x0, 30, 2.5, left=True)
-label(copy, "Board: 100 x 80 mm. The ruler below must measure exactly 100 mm.",
+label(copy, "Board: 90 x 90 mm. The ruler below must measure exactly 100 mm.",
       x0, 35, 2.5, left=True)
-ry = y0 + 80 + 14                         # ruler under the board
+ry = y0 + 90 + 14                         # ruler under the board
 line(copy, x0, ry, x0 + 100, ry, 0.25)
 for i in range(101):
     h = 6 if i % 10 == 0 else 4 if i % 5 == 0 else 2.5

@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "pitch_detector")(type "KiCad")(uri "${KIPRJMOD}/pitch_detector.pretty")(options "")(descr "Microphone capsule"))
+)

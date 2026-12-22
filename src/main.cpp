@@ -3,6 +3,7 @@
 // Display: 1.8" 128x160 ST7735 SPI screen (KMR-1.8). It needs 3.3 V signals: use a 74LVC245 in between.
 // Metronome: knob on A1 (fully left = tuner), clicks through a MAX98357A I2S amp on D3, D4, D5.
 // Mode: D2 open = piano (all notes), D2 wired to GND = guitar (nearest of 6 strings).
+//       Or a push button from D2 to GND: each press changes between the two.
 // Serial (115200): send 'g' for guitar, 'p' for piano, 'a' to follow the D2 pin again.
 //
 // How it runs: loop() reads the knob, then does one pass of the metronome or one pass of the tuner.
@@ -306,14 +307,45 @@ static void report(const Note &n, float hz) {
   Serial.print(n.cents, 1); Serial.println(F(" cents"));
 }
 
-// Guitar or piano? A letter sent over serial wins over the D2 pin.
+// Guitar or piano? D2 works with a wire or slide switch (low = guitar) or with a push button (each
+// press changes it). Low for over 2 seconds, or already when the power comes on, counts as a wire.
+// The interrupt catches presses shorter than one tuner pass.
+static volatile bool pressed;
+static bool wired;
+ISR(INT0_vect) { pressed = true; }
+
+static void startMode() {
+  pinMode(MODE_PIN, INPUT_PULLUP);
+  delay(2);                             // let the pull-up raise the pin
+  wired = digitalRead(MODE_PIN) == LOW;
+  EICRA = _BV(ISC01);                   // INT0 when D2 falls
+  EIFR = _BV(INTF0);
+  EIMSK = _BV(INT0);
+}
+
+// A letter sent over serial wins until the next press, or until 'a'.
 static char forced = 'a';
 static bool guitarMode() {
+  static bool guitar, down;
+  static uint32_t downSince, lastPress;
   while (Serial.available()) {
     char ch = Serial.read();
     if (ch == 'g' || ch == 'p' || ch == 'a') forced = ch;
   }
-  return forced == 'g' || (forced == 'a' && digitalRead(MODE_PIN) == LOW);
+  bool press = pressed && !down;        // a contact bouncing as it is let go is not a press
+  pressed = false;
+  bool low = digitalRead(MODE_PIN) == LOW;
+  uint32_t now = millis();
+  if (press && !wired && now - lastPress > 250) {
+    guitar = forced == 'a' ? !guitar : forced == 'p';
+    forced = 'a';
+    lastPress = now;
+  }
+  if (low && !down) downSince = now;
+  if (low && now - downSince > 2000) wired = true;
+  if (!low && wired) wired = guitar = false;      // the wire was taken away: piano
+  down = low;
+  return forced == 'g' || (forced == 'a' && (wired || guitar));
 }
 
 // ---- Metronome screen ------------------------------------------------------
@@ -370,7 +402,7 @@ static void metronome(uint8_t bpm, bool starting) {
 
 void setup() {
   Serial.begin(115200);
-  pinMode(MODE_PIN, INPUT_PULLUP);
+  startMode();
   pinMode(KNOB_PIN, INPUT_PULLUP);
   pinMode(I2S_BCLK, OUTPUT); pinMode(I2S_LRC, OUTPUT); pinMode(I2S_DIN, OUTPUT);
   tft.initR(TFT_TAB);
@@ -387,7 +419,7 @@ void loop() {
   static uint8_t bpm = 0;               // 0 = tuner
   uint8_t before = bpm;
   bpm = knobTempo();
-  if (bpm) { metronome(bpm, !before); return; }
+  if (bpm) { metronome(bpm, !before); pressed = false; return; }
   if (before) { drawBackground(); tracker.reset(); shownMode = -1; }   // back to the tuner
   bool quiet;
   bool guitar = guitarMode();

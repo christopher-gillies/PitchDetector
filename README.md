@@ -21,7 +21,7 @@ The percentages are notes read correctly at normal volume, from about 290 simula
 
 100 cents = one piano key to the next. The full tuner has not been measured on real hardware yet. [Full report](sim/performance-report.pdf) · [How it was tested](#performance-report-noise-and-volume)
 
-**Want a finished one?** There is a [printed circuit board](#printed-circuit-board) ready for JLCPCB and a [3D-printed case](#3d-printed-case).
+**Want a finished one?** There are two [printed circuit boards](#printed-circuit-boards) ready for JLCPCB, one with plug-in modules and one fully soldered, and a [handheld 3D-printed case](#3d-printed-case) for each.
 
 ## Wiring diagrams
 
@@ -56,7 +56,7 @@ The breadboard drawings are tidied versions, not exact hole positions from the [
 | Speaker amp (MAX98357A) | LRC to `D4`, BCLK to `D3`, DIN to `D5`, VIN to 5 V, GND to GND. Leave GAIN and SD open |
 | Speaker | The amp's screw terminals. Neither speaker wire may touch GND |
 | Knob (optional) | Left leg to 5 V, middle to `A1`, right leg to GND |
-| Mode (optional) | `D2` to GND = guitar; left open = piano |
+| Mode (optional) | A wire from `D2` to GND = guitar; left open = piano. Or a push button from `D2` to GND: each press changes it |
 
 | Part | Value |
 |---|---|
@@ -92,100 +92,197 @@ The compact Nano layout swaps the last two: `D9` goes to A3 (B3 to screen A0) an
 - **Backlight:** 5 V through R3 to LED+.
 - Leave `D10` and the SD card pins (SD_CS, MOSI, MISO, SCK) unconnected.
 
-## Printed circuit board
+## Printed circuit boards
 
-A ready-to-order board for the Nano version, with 3 × AA battery power added. JLCPCB solders every part, including the amplifier chip and the sockets. The Nano, screen and microphone plug in.
+Two versions of the same tuner, with 3 × AA battery power added. Both boards are 90 × 90 mm, 2 layers, with the screen, knob, button and switch in the same places.
 
-<img src="docs/pcb/assembled.png" alt="3D view of the board with the screen, Nano, microphone and knob in place" width="700">
+| | Plug-in | Fully soldered |
+|---|---|---|
+| | <img src="docs/pcb/plugin/assembled.png" alt="Plug-in board" width="380"> | <img src="docs/pcb/soldered/assembled.png" alt="Fully soldered board" width="380"> |
+| Files | [`pcb/plugin/`](pcb/plugin) | [`pcb/soldered/`](pcb/soldered) |
+| You plug in | Nano, screen, microphone, amplifier | Screen |
+| Programming | USB, on the Nano | An Arduino Uno, through a 6-pin port |
+| Readings over USB serial | Yes | No |
+| Case thickness | 25.6 mm (29.2 mm at the bump over the amp) | 23.8 mm |
+| If something breaks | Swap the module | Resolder a chip |
+| Estimated cost each, 5 made | about $42 | about $29 |
+| Estimated cost each, 30 made | about $30 | about $16 |
 
-| [Top](docs/pcb/top.png) | [Bottom](docs/pcb/bottom.png) |
-|---|---|
-| <img src="docs/pcb/top.png" alt="Top of the board" width="380"> | <img src="docs/pcb/bottom.png" alt="Bottom of the board" width="380"> |
+**Neither has been built yet.** They have been checked and simulated. Build the plug-in version first: if something is wrong, you can swap one module at a time to find it.
 
-100 × 80 mm, 2 layers, M3 holes in the corners. **It has been checked and simulated, but not built yet.**
+### Cost comparison
 
-**Before ordering, [print it at actual size](docs/pcb/actual_size.pdf)** (US Letter, 100% scale; the ruler must measure 100 mm) and lay your modules on it. The outlines of the screen and microphone were measured from photos, not datasheets.
+Prices per tuner in US dollars, looked up on December 21, 2026:
 
-[<img src="docs/pcb/schematic.png" alt="Schematic of the board" width="800">](docs/pcb/schematic.pdf)
+| | Plug-in, 5 | Soldered, 5 | Plug-in, 30 | Soldered, 30 |
+|---|---|---|---|---|
+| Parts JLCPCB solders | 3.66 | 8.45 | 3.10 | 6.73 |
+| JLCPCB assembly fees (estimate) | 13.20 | 13.40 | 3.30 | 3.00 |
+| Nano | 5.35 | – | 5.35 | – |
+| Microphone module | 6.81 | – | 6.81 | – |
+| Amplifier module | 5.95 | – | 5.36 | – |
+| Screen | 7.00 | 7.00 | 6.00 | 6.00 |
+| **Total** | **41.97** | **28.85** | **29.92** | **15.73** |
+
+- **Not included:** the bare boards, shipping, tax, speaker, batteries and holder, screws, and the case.
+- The part prices are JLCPCB's own. The fees are worked out from [published Economic assembly rates](https://github.com/fabPlane/gb-devcart/blob/main/docs/jlcpcb-pricing.md) ($9.71 setup and stencil, $3.07 for each part type that is not "basic"). Your quote will differ.
+- Module prices: Nano from [eBay, 5 for $26.76](https://www.ebay.com/itm/406519476791), [screen](https://www.jameco.com/z/KMR-1-8-Hiletgo-1-8-inch-TFT-LCD-Display-Module-with-PCB-for-Arduino-ST7735R-SPI-128x160_2319151.html), [microphone](https://www.newark.com/adafruit-industries/1063/electret-microphone-amplifier-max4466/dp/53W5690) and [amplifier](https://www.adafruit.com/product/3006). The Adafruit amplifier comes without its header and terminal soldered on. Unbranded modules are often cheaper.
+
+### Schematics
+
+**Plug-in** ([PDF](docs/pcb/plugin/schematic.pdf))
+
+[<img src="docs/pcb/plugin/schematic.png" alt="Schematic of the plug-in board" width="800">](docs/pcb/plugin/schematic.pdf)
+
+**Fully soldered** ([PDF](docs/pcb/soldered/schematic.pdf))
+
+[<img src="docs/pcb/soldered/schematic.png" alt="Schematic of the soldered board" width="800">](docs/pcb/soldered/schematic.pdf)
 
 ### Differences from the breadboard
 
-- **The amplifier is a chip on the board** (U3), the same MAX98357A as on the plug-in module, with the same volume setting.
 - **Battery power:** 3 × AA (4.5 V) into the screw terminal. Q1 protects against batteries put in backwards, and U2 makes a steady 5 V as the batteries run down.
+- **Guitar or piano** is a push button instead of a wire.
 - **R1 and R2 are 680 Ω**, the nearest standard value to the 650 Ω measured on the breadboard. The clean, real-piano and noisy-room tests pass with them.
 - **R6 and C4** keep noise on the 5 V line out of the microphone.
-- The mode switch and the on/off switch are slide switches on the right edge.
-- The firmware is the same.
+- **Soldered board only:** the bare ATmega328P chip with a 16 MHz crystal replaces the Nano. The microphone and speaker amplifiers are the same chips as on the modules. The microphone's gain is fixed at 68; the module can be set from 25 to 125. To change it, change R14 (gain = 1 + 100 kΩ ÷ R14).
 
-### Plugging it together
+Both run the same program as the breadboard.
 
-1. The Nano, screen and microphone need their **pin headers already soldered on**. Buy them that way if you don't want to solder.
-2. Plug each into its labeled socket: Nano with USB at the left edge, screen picture up, microphone facing up.
-3. **Speaker:** plug it into SPEAKER, a 2-pin JST PH (2.0 mm) socket. Use a 4 to 8 Ω speaker; either wire can go on either pin.
-4. **Battery holder:** red wire to **+**, black to **−**.
-5. Turn the knob fully left for the tuner, and to the right for the metronome.
+### Putting it together
 
-If the picture is upside down, change `TFT_ROTATION` from 1 to 3. With USB plugged in, switch the battery off to save it. The switch only controls the battery, so on USB the tuner is always on.
+1. **Plug-in board:** all modules need their **pin headers already soldered on**, and the amplifier its green screw terminal. Buy them that way if you don't want to solder.
+2. Plug each module into its labeled socket: screen picture up, Nano with USB at the top edge, microphone facing up, amplifier with its screw terminal toward the top edge.
+3. **Plug-in board:** run two short solid wires from the amplifier's screw terminal to the FROM AMP socket beside it.
+4. **Speaker:** plug it into SPEAKER, a 2-pin JST PH (2.0 mm) socket. Use a 4 to 8 Ω speaker; either wire can go on either pin.
+5. **Battery holder:** red wire to **+**, black to **−**.
+6. Turn the knob fully left for the tuner, and to the right for the metronome. The button changes between guitar and piano.
+
+If the picture is upside down, change `TFT_ROTATION` from 1 to 3. Switch the battery off while USB or the Uno is connected. The switch only controls the battery.
+
+### Programming the soldered board with an Uno
+
+The board has no USB and needs no bootloader. An Arduino Uno writes the program into the chip and powers the board while it does.
+
+1. **Once:** plug in the Uno alone. In the Arduino IDE open *File > Examples > 11.ArduinoISP > ArduinoISP* and upload it to the Uno.
+2. Switch the tuner's battery **off**.
+3. Connect the Uno to the port on the tuner's top edge with six male-to-male jumper wires. This is the port as you look into it, face up:
+
+   | | left | middle | right |
+   |---|---|---|---|
+   | **upper row** | MISO to Uno `D12` | SCK to Uno `D13` | RST to Uno `D10` |
+   | **lower row** | VCC to Uno `5V` | MOSI to Uno `D11` | GND to Uno `GND` |
+
+   **The first time, check two holes with a meter on continuity:** GND must beep to the battery terminal's −, and VCC must not. If the rows are the other way up, swap them.
+4. Upload, with the Uno's own port name (`pio device list` shows it):
+
+   ```sh
+   pio run -e soldered -t upload --upload-port /dev/ttyACM0
+   ```
+
+If it says "not in sync" or "device signature", check the wires, then try a 10 µF capacitor from the Uno's `RESET` to `GND` (+ to `RESET`), added after step 1. The upload also sets the chip's fuses for the 16 MHz crystal, so a brand new chip works.
 
 ### Ordering from JLCPCB
 
-The files are in [`pcb/jlcpcb/`](pcb/jlcpcb).
+The files are in [`pcb/plugin/jlcpcb/`](pcb/plugin/jlcpcb) and [`pcb/soldered/jlcpcb/`](pcb/soldered/jlcpcb). Use all three from the same folder.
 
-1. Upload `pitch_detector_gerbers.zip`. The defaults are fine: 2 layers, 1.6 mm.
-2. Turn on **PCB Assembly**, top side. Choose **Standard** if Economic won't solder the through-hole parts (sockets, knob, switches, terminal).
-3. Upload `bom.csv` and `cpl.csv`, and check that every line found its part and is in stock.
-4. **Check the placement preview.** Every socket should sit on its holes. Compare each part's pin 1 mark with the [top view](docs/pcb/top.png):
-   - Pin 1 is at the lower right on U1, the upper left on U2 and the lower left on U3.
-   - Q1's single leg points right.
-   - The battery terminal's wire openings face the board's top edge.
-   - Both switch levers stick out over the right edge.
+1. **Print the board at actual size first:** [plug-in](docs/pcb/plugin/actual_size.pdf), [soldered](docs/pcb/soldered/actual_size.pdf) (US Letter, 100% scale; the ruler must measure 100 mm). Lay your modules on it. Their outlines were measured from photos, not datasheets.
+2. Upload `pitch_detector_gerbers.zip`. The defaults are fine: 2 layers, 1.6 mm.
+3. Turn on **PCB Assembly**, top side. Choose **Standard** if Economic won't solder the through-hole parts (sockets, knob, switch, terminal).
+4. Upload `bom.csv` and `cpl.csv`, and check that every line found its part and is in stock.
+5. **Check the placement preview** against the top view ([plug-in](docs/pcb/plugin/top.png), [soldered](docs/pcb/soldered/top.png)). Every part must sit on its pads, with its pin 1 mark in the same corner. Look closely at U1, U2, the knob, the switch and the sockets, and on the soldered board also at U3 to U6, Y1, MK1 and J9. **The turns for U4, U6, Y1, SW1, MK1 and J9 are the usual ones and could not be compared with JLCPCB's drawings**, so turn a part there if it is wrong.
 
-   The turns for U1, U2, U3, the knob, switches and speaker socket come from comparing part drawings and have not been seen in JLCPCB's preview yet. If one is wrong, turn it there.
+<details><summary>Parts on the plug-in board</summary>
 
 | Ref | Part | LCSC |
 |---|---|---|
-| J1, J2 | 1×15 socket (Nano) | C22373901 |
-| J3 | 1×16 socket (screen) | C22373902 |
-| J5 | 1×3 socket (microphone) | C22373889 |
-| J7 | JST PH 2-pin (speaker) | C131337 |
-| J8 | 5 mm screw terminal (battery) | C474881 |
-| RV1 | 10 kΩ knob, Alps RK09K1130A70 | C351173 |
-| SW1, SW2 | Slide switch, C&K JS202011AQN | C221662 |
-| U1 | SN74LVC245A level shifter | C7848 |
-| U2 | TPS61023 5 V converter | C919459 |
-| U3 | MAX98357AETE+T amplifier | C910544 |
-| Q1 | AO3401A MOSFET | C15127 |
-| L1 | 1 µH inductor | C42193 |
-| R1, R2 | 680 Ω | C17798 |
-| R3, R6 | 100 Ω | C17408 |
-| R4 / R5 | 732 kΩ / 100 kΩ | C17816 / C96346 |
-| R7 | 1 MΩ | C17514 |
-| C1, C2 | 220 nF | C5378 |
-| C3, C5, C10 | 100 nF | C49678 |
-| C4, C6–C9 | 22 µF | C45783 |
+| C1, C2 | 220nF | C5378 |
+| C3, C5 | 100nF | C49678 |
+| C4, C6, C7, C8, C9 | 22uF | C45783 |
+| J1, J2 | Nano D-row 1x15 F / Nano A-row 1x15 F | C22373901 |
+| J3 | Screen 1x16 F | C22373902 |
+| J4 | Amp 1x7 F | C22373893 |
+| J5 | Mic 1x3 F | C22373889 |
+| J6 | From amp 1x2 F | C22373888 |
+| J7 | Speaker (JST PH) | C131337 |
+| J8 | Battery 3xAA 4.5V | C474881 |
+| L1 | 1uH | C42193 |
+| Q1 | AO3401A | C15127 |
+| R1, R2 | 680 | C17798 |
+| R3, R6 | 100 | C17408 |
+| R4 | 732k | C17816 |
+| R5 | 100k | C96346 |
+| RV1 | 10k knob | C470294 |
+| SW1 | Guitar/piano | C127509 |
+| SW2 | JS202011AQN | C221662 |
+| U1 | SN74LVC245A | C7848 |
+| U2 | TPS61023 | C919459 |
+
+</details>
+<details><summary>Parts on the soldered board</summary>
+
+| Ref | Part | LCSC |
+|---|---|---|
+| C1, C2 | 220nF | C5378 |
+| C3, C5, C10, C13, C14, C17, C20 | 100nF | C49678 |
+| C4, C6, C7, C8, C9, C16, C18 | 22uF | C45783 |
+| C11, C12 | 22pF | C1804 |
+| C15, C19 | 1uF | C28323 |
+| J3 | Screen 1x16 F | C22373902 |
+| J7 | Speaker (JST PH) | C131337 |
+| J8 | Battery 3xAA 4.5V | C474881 |
+| J9 | Programming 2x3 F | C56182 |
+| L1 | 1uH | C42193 |
+| MK1 | GMI9767P | C234014 |
+| Q1 | AO3401A | C15127 |
+| R1, R2 | 680 | C17798 |
+| R3, R6 | 100 | C17408 |
+| R4 | 732k | C17816 |
+| R5, R13 | 100k | C96346 |
+| R7, R11, R12 | 1M | C17514 |
+| R8 | 10k | C17414 |
+| R9 | 1k | C17513 |
+| R10 | 2.2k | C17520 |
+| R14 | 1.5k | C4310 |
+| RV1 | 10k knob | C470294 |
+| SW1 | Guitar/piano | C127509 |
+| SW2 | JS202011AQN | C221662 |
+| U1 | SN74LVC245A | C7848 |
+| U2 | TPS61023 | C919459 |
+| U3 | MAX98357A | C910544 |
+| U4 | ATmega328P-AU | C14877 |
+| U5 | XC6206P332MR | C5446 |
+| U6 | MAX4466 | C7456762 |
+| Y1 | 16MHz | C164049 |
+
+</details>
 
 ### Opening it in KiCad, and the simulation
 
-Open `pcb/pitch_detector.kicad_pro` in KiCad 9. **Alt+3** in the board editor shows it in 3D. The scripts make everything again:
+Open `pcb/plugin/pitch_detector.kicad_pro` or `pcb/soldered/pitch_detector.kicad_pro` in KiCad 9. **Alt+3** in the board editor shows it in 3D. The scripts make everything again (`plugin` or `soldered`):
 
 ```sh
-python3 pcb/generate_schematic.py      # the schematic
-python3 pcb/models.py                  # 3D models of the modules
-python3 pcb/generate_pcb.py            # the board, routed (needs gcc)
-python3 pcb/check_board.py             # every pin against a separately written circuit list
-python3 pcb/sim/audio_power_sim.py --kicad   # SPICE simulation
-python3 pcb/export_jlcpcb.py           # JLCPCB files, pictures, PDFs
+python3 pcb/models.py                        # 3D models of the modules
+python3 pcb/generate_schematic.py soldered   # the schematic
+python3 pcb/generate_pcb.py soldered         # the board, routed (needs gcc)
+python3 pcb/check_board.py soldered          # every pin against a separately written circuit list
+python3 pcb/export_jlcpcb.py soldered        # JLCPCB files, pictures, PDFs
+python3 pcb/sim/audio_power_sim.py --kicad   # SPICE simulation, for both boards
 ```
 
-The first and third overwrite changes made by hand in KiCad.
+The second and third overwrite changes made by hand in KiCad.
 
-The simulation checks the microphone filter against the breadboard's, the ADC's reading error, the microphone's supply, reversed batteries, and the 5 V converter's voltage, ripple and coil current. The converter's control loop is not modeled, so its reaction to sudden loads needs checking on a real board. To plot the filters in KiCad, open `pcb/sim/audio_power_sim.kicad_pro` and choose *Inspect → Simulator* ([drawing](docs/pcb/simulation.pdf)).
+The simulation checks the microphone filter against the breadboard's, the ADC's reading error, the microphone's supply, the soldered board's microphone amplifier, reversed batteries, and the 5 V converter's voltage, ripple and coil current. The converter's control loop is not modeled, so its reaction to sudden loads needs checking on a real board. To plot the filters in KiCad, open `pcb/sim/audio_power_sim.kicad_pro` and choose *Inspect → Simulator* ([drawing](docs/pcb/simulation.pdf)).
 
 ## 3D-printed case
 
-<img src="docs/case/closed.png" alt="The closed case" width="420"> <img src="docs/case/exploded.png" alt="The case taken apart" width="420">
+| Plug-in | Fully soldered |
+|---|---|
+| <img src="docs/case/plugin/closed.png" alt="Case for the plug-in board" width="400"> | <img src="docs/case/soldered/closed.png" alt="Case for the soldered board" width="400"> |
+| <img src="docs/case/plugin/exploded.png" alt="Plug-in version taken apart" width="400"> | <img src="docs/case/soldered/exploded.png" alt="Soldered version taken apart" width="400"> |
 
-Four parts in [`case/stl/`](case/stl), 107 × 140 × 28 mm; the knob adds 13 mm. The batteries and speaker sit behind the board instead of under it, which keeps the case thin. The speaker plays through slots in the top, and the batteries have their own door [underneath](docs/case/back.png).
+A handheld laid out like an old game console: 97 × 148 mm, and 25.6 mm thick for the plug-in board or 23.8 mm for the soldered one. The knob adds about 5 mm. The plug-in version has a bump over the amplifier's tall screw terminal. The batteries and speaker sit below the board instead of under it, which keeps the case thin; the 16 mm battery holder and the screen on its socket set the rest.
+
+There are six parts for each version, in [`case/stl/plugin/`](case/stl/plugin) and [`case/stl/soldered/`](case/stl/soldered).
 
 **Get a small speaker** no larger than 20 × 40 × 6 mm with a JST PH 2.0 plug. The case is drawn for MikroE's [8 Ω, 2 W cavity speaker](https://www.mikroe.com/blog/speaker-with-ph20-female-connector) (40 × 20 × 5.8 mm).
 
@@ -195,27 +292,30 @@ Four parts in [`case/stl/`](case/stl), 107 × 140 × 28 mm; the knob adds 13 mm.
 - speaker: 20 × 40 × 5.8 mm
 - the screen's visible area and the height of its glass
 - the microphone's position and height
+- the position and height of the amplifier's screw terminal
 
-Change them, then run:
+Change them, then run (`plugin` or `soldered`):
 
 ```sh
 python3 -m venv venv && venv/bin/pip install manifold3d numpy pillow
-venv/bin/python case/generate_case.py
+venv/bin/python case/generate_case.py plugin
 ```
 
 The script also checks that nothing overlaps and that the loaded board slides in.
 
-**Print** in PLA or PETG with 0.2 mm layers, no supports, lying as the files come: shell face down, knob top down. Print the knob first to test its fit on the shaft.
+**Print** in PLA or PETG with 0.2 mm layers, no supports, lying as the files come: shell face down, knob, button and panel top down. Suggested colors: light gray shell, dark gray panel, black knob, magenta button. Print the knob first to test its fit on the shaft.
 
 **Put together:**
 
-1. Stick the speaker into its frame under the top with thin double-sided tape around its rim, sound side toward the slots.
-2. Tape the battery holder to the inside of its door, open side up.
-3. Slide the board up into the shell and connect both cables at its rear edge.
-4. Close the bottom and fasten it with six M3 × 16 mm screws. Four of them go through the board.
-5. Hook the battery door in on one side and fasten the other with one M3 × 8 mm screw. Push the knob on.
+1. Glue the panel into the shallow recess around the screen.
+2. Stick the speaker into its frame under the face with thin double-sided tape around its rim, sound side toward the slots.
+3. Tape the battery holder to the inside of its door, open side up.
+4. Lay the shell face down and drop the button into its hole from inside.
+5. Lower the board into the shell and connect the speaker and battery cables at its lower edge.
+6. Close the bottom and fasten it with seven M3 × 16 mm screws. Five of them go through the board.
+7. Hook the battery door in on one side and fasten the other with one M3 × 8 mm screw. Push the knob on.
 
-**Selling it:** build and use one yourself first. Electronics sold as a finished product usually need radio-interference (EMC) compliance, such as FCC rules in the US and CE marking in the EU, so check what applies where you sell.
+**Selling it:** build and use one yourself first. Electronics sold as a finished product usually need radio-interference (EMC) compliance, such as FCC rules in the US and CE marking in the EU, so check what applies where you sell. Don't use Nintendo's names or logos on it or in the listing, and get advice if you copy the look more closely.
 
 ## Reading the display
 
@@ -299,7 +399,7 @@ One wave has to be 8 to 78 samples long to be found. That is why low notes need 
 | ADC | Microphone (`A0`) and knob (`A1`) | Knob (`A1`) |
 | SPI | Screen | Screen |
 
-It uses 73% of the Uno's program space (77% on the Nano) and 58% of the memory.
+It uses 75% of the Uno's program space (79% on the Nano) and 59% of the memory.
 
 ## Build and upload
 
@@ -311,6 +411,7 @@ pio run -e nano -t upload       # build and upload over USB
 pio device monitor              # watch the readings; Ctrl+C to stop
 ```
 
+- The fully soldered board has no USB: see [Programming it with an Uno](#programming-the-soldered-board-with-an-uno).
 - Upload fails on a Nano clone? Set `board = nanoatmega328` in `platformio.ini`.
 - "Permission denied" on Linux? Run `sudo usermod -aG dialout $USER`, then log out and back in.
 
@@ -350,6 +451,7 @@ The room levels are estimates for a MAX4466 microphone board at its highest gain
 - **Noise:** plays six of the notes again, more quietly, with the sound of people talking. Each must be within 10 cents, and no note may appear when nobody is playing.
 - **Screen:** rebuilds the picture from the bytes sent and checks that nothing is drawn outside it. The example screens at the top of this page were made this way.
 - **Knob:** turns `A1` to five positions and checks the speed, including that a tiny movement does not change it.
+- **Button:** presses it for 40 ms and checks that the tuner changes to guitar, then back to piano.
 - **Speaker amp:** decodes the sound data. Beats must be within 2 ms, the click must be about 1,008 Hz, and no bits may be lost or late.
 - **Memory:** reports how close the stack comes to the variables.
 

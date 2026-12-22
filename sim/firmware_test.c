@@ -181,6 +181,16 @@ int main(int ac, char **av) {
   int again = have && !strcmp(name, "A4") && !outside; bad += !again;
   printf("  %s note change without restart: read %s\n", again ? "PASS" : "FAIL", have ? name : "-");
   }
+  /* A short press on a button from D2 to ground: piano to guitar (F4 then reads as the string E4), and back. */
+  if (tuner) for (int k = 0; k < 2; k++) {
+    avr_ioport_external_t d2 = { .name = 'D', .mask = 4, .value = 0 };
+    amp = 0; have = 0; run(1.6);
+    avr_ioctl(avr, AVR_IOCTL_IOPORT_SET_EXTERNAL('D'), &d2); avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_IOPORT_GETIRQ('D'), 2), 0); have = 0; run(.04);
+    d2.value = 4; avr_ioctl(avr, AVR_IOCTL_IOPORT_SET_EXTERNAL('D'), &d2); avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_IOPORT_GETIRQ('D'), 2), 1); have = 0; run(.5);
+    freq = 349.23; amp = 900; have = 0; run(4);
+    const char *wantname = k ? "F4" : "E4"; int ok = have && !strcmp(name, wantname) && !outside; bad += !ok;
+    printf("  %s button pressed for 40 ms, now %s: F4 reads as %s\n", ok ? "PASS" : "FAIL", k ? "piano" : "guitar", have ? name : "-");
+  }
   /* Metronome: turn the knob, listen to the amp, then turn it back and tune again. */
   if (metro) {
   /* Knob voltages in mV and the speeds they should give. 2900 to 2912 is a tiny move that must not change it. */

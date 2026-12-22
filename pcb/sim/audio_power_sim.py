@@ -117,6 +117,52 @@ RLOAD vbat 0 15
 """
 
 
+# ------------------------------- the soldered board's microphone amplifier ---
+# MAX4466 as a single-pole op amp: 600 kHz gain-bandwidth (its datasheet), output 100 ohm.
+MIC_AMP = """microphone amplifier
+V5 p5 0 DC 4.95 AC {supply}
+R6 p5 vcc 100
+C4 vcc 0 12u
+R9 vcc bias 1k
+C16 bias 0 12u
+R10 bias raw 2.2k
+ICAP raw 0 DC 0.3m AC {capsule}
+C17 raw in 100n
+R11 bias in 1meg
+R12 in 0 1meg
+GOP 0 pole in fb 1
+RP pole 0 100k
+CP pole 0 265.26n
+EOUT o 0 pole 0 1
+ROUT o out 100
+R13 fb out 100k
+R14 fb low 1.5k
+C18 low 0 12u
+R1 out filt1 680
+C1 filt1 0 220n
+R2 filt1 audio 680
+C2 audio 0 220n
+.end
+"""
+
+
+def check_mic_amp():
+    print("\nSoldered board's microphone amplifier (MAX4466, R9-R14, C16-C18)")
+    # 1 A of capsule signal makes 2.2 kV across R10: divide it out to get the voltage gain
+    rows = simulate(MIC_AMP.format(supply=0, capsule=1), "ac dec 100 10 100k", "vm(out) vm(raw)")
+    gain = {f: near(rows, f)[1] / near(rows, f)[2] for f in (27.5, 440, 2093, 4186)}
+    check(60 < gain[440] < 70, "gain at A4 (the module can be set from 25 to 125)", f"{gain[440]:.0f}")
+    check(gain[27.5] > .7 * gain[440], "gain at A0 (27.5 Hz)", f"{gain[27.5]:.0f}")
+    check(gain[4186] > .7 * gain[440], "gain at C8 (4186 Hz)", f"{gain[4186]:.0f}")
+    dc = simulate(MIC_AMP.format(supply=0, capsule=1), "op", "v(out) v(raw)")[0]
+    check(1.8 < dc[1] < 2.8, "output rests near half the supply", f"{dc[1]:.2f} V")
+    check(dc[2] > 2, "capsule supply left at 0.3 mA (it needs about 2 V)", f"{dc[2]:.2f} V")
+    # A soft note is a few tens of mV here; the 5 V line's ripple must stay far below that
+    noise = simulate(MIC_AMP.format(supply=1, capsule=0), "ac dec 100 10 100k", "vm(audio)")
+    for f, limit in ((440, .5), (1000, .1)):
+        check(near(noise, f)[1] < limit, f"10 mV of 5 V ripple at {f} Hz, at the ADC", f"{10 * near(noise, f)[1]:.2f} mV")
+
+
 # --------------------------------------------------- the ADC's sampling ---
 def adc():
     """The ADC's 14 pF capacitor, charged to the far end each time, is connected for 1.5 ADC
@@ -203,6 +249,7 @@ if __name__ == "__main__":
     check_supply(simulate(SUPPLY, sweep, "vm(mic_vcc)"), "Microphone supply: R6 = 100 ohm, C4 = 22 uF (12 uF at 5 V)")
     check_battery(simulate(BATTERY, "dc vbat -4.5 4.5 0.1", "v(vbat) i(vbat)"),
                   "Battery protection: Q1, 300 mA load")
+    check_mic_amp()
     feedback()
     boost(4.5, 0.1, "Tuner running")
     boost(2.7, 0.1, "Tuner, batteries nearly empty")

@@ -79,8 +79,14 @@ save("screen", pins(16, 0, -2.54),
 save("mic", pins(3, 0, -2.54),
      box(-1.6, 5.0, BOARD_Z, 19.4, -10.1, top, (.45, .03, .30)),
      cylinder(12.2, -2.54, top, top + 6.0, 9.7, SILVER), cylinder(12.2, -2.54, top + 6.0, top + 6.1, 8.0, BLACK))
-# Knob RK09K1130A70: 6 mm shaft, 30 mm from the board to the tip
+save("amp", pins(7, 0, -2.54),
+     box(-1.4, 1.3, BOARD_Z, 18.1, -16.6, top, PURPLE),
+     box(11.6, -3.4, top, 19.0, -11.8, top + 8.5, GREEN),            # screw terminal
+     *[cylinder(15.3, y, top + 8.5, top + 8.6, 2.6, SILVER) for y in (-5.9, -9.4)],
+     box(4.6, -6.2, top, 7.6, -9.2, top + .8, BLACK))
+save("capsule", cylinder(0, 0, 0.2, 6.7, 9.7, SILVER), cylinder(0, 0, 6.7, 6.8, 8.0, BLACK))
+# Knob RK09K1130A8G: 6 mm shaft, 15 mm from the board to the tip
 save("knob", box(1.0, 2.4, 0, 12.4, -7.4, 6.8, (.25, .35, .6)), cylinder(7.5, -2.5, 6.8, 7.6, 7.0, SILVER),
-     cylinder(7.5, -2.5, 7.6, 30.0, 6.0, BLACK),
+     cylinder(7.5, -2.5, 7.6, 15.0, 6.0, BLACK),
      *[cylinder(0, -2.5 * i, -2.5, 1.0, .9, SILVER) for i in range(3)])
 print("wrote", OUT)
