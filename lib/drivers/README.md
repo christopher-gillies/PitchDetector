@@ -30,7 +30,7 @@ int main() {
 }
 ```
 
-[`examples/hello`](examples/hello/main.cpp) uses all four drivers. Try it first on a new screen: `pio run -e hello -t upload`.
+[`examples/hello`](examples/hello/main.cpp) uses all four drivers. Try it first on a new screen: `pio run -e hello -t upload`. With more than one USB serial device plugged in, add `--upload-port` and the [Uno's port](../../README.md#build-and-upload).
 
 `PSTR("...")` keeps fixed text in the chip's 32 KB of program space instead of its 2 KB of memory. Functions ending in `_P` read from there.
 

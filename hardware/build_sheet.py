@@ -140,7 +140,7 @@ PAGES.append(('Tuner and metronome: build sheet',
     ('Multimeter', 'For the checks on page 5'),
     ('USB cable', 'One that carries data, not only power')], 'n') + '</div></div><h2>Step 2. Load the code on the bare Nano</h2>'
  + table(('Do this', ''), [
-    ('Upload', 'Nothing connected but USB. In the project folder: <code>pio run -e nano -t upload</code>. If it fails, see page 7.'),
+    ('Upload', 'Nothing connected but USB. In the project folder, run the upload command on page 7.'),
     ('<b>Unplug</b>', 'Take the USB cable out. It stays out until page 5.')], 'n')))
 
 PAGES.append(('Step 3. Board 1: Nano, microphone and knob',
@@ -234,16 +234,18 @@ PAGES.append(('Software: overview, build and upload',
     ('git clone https://github.com/christopher-gillies/PitchDetector.git', 'Once, to get the code'),
     ('cd PitchDetector', 'Go to the project folder'),
     ('pio run -e nano', 'Build only'),
-    ('<b>pio run -e nano -t upload</b>', '<b>Build and upload.</b> Ends with SUCCESS'),
-    ('pio device monitor', 'Watch the readings. Ctrl+C stops it'),
+    ('ls /dev/serial/by-id/', 'Find the Nano’s port (Linux). Use its name in place of the one below if it differs'),
+    ('<b>PORT=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0</b>', 'The port of a Nano with a CH340 USB chip'),
+    ('<b>pio run -e nano -t upload --upload-port $PORT</b>', '<b>Build and upload.</b> Ends with SUCCESS'),
+    ('pio device monitor --port $PORT', 'Watch the readings. Ctrl+C stops it'),
     ('./run_tests.sh', 'Test on a simulated chip (setup is in the README)')]) + '</table>'
- + note('<b>Upload fails?</b> Older Nano clones need <code>board = nanoatmega328</code> in <code>platformio.ini</code>. Close the monitor first, and try another USB cable. '
+ + note('<b>Upload fails?</b> Another program may be using the port: <code>fuser -v $PORT</code> lists it. Close it, the monitor included. Then try another USB cable. Older Nano clones need <code>board = nanoatmega328</code> in <code>platformio.ini</code>. '
         '“Permission denied” on Linux: run <code>sudo usermod -aG dialout $USER</code>, then log out and back in.')
  + '<h2>How it works</h2><p>The program reads the knob, does one pass of the tuner or the metronome, and starts again.</p>'
  + '<p class="lab"><b>Tuner</b> (knob fully left)</p>' + FLOW('Record 593 samples from the microphone', 'Find the frequency by autocorrelation', 'Check it fits the sampling speed', 'Name the note, work out cents', 'Update the screen')
  + '<p class="lab"><b>Metronome</b> (knob turned right)</p>' + FLOW('Turn the knob position into a speed', 'Wait until the beat is due', 'Send the click to the amp', 'Move the block on the screen')
  + '<ul><li><b>Autocorrelation:</b> the recording is compared with a delayed copy of itself. The delay at which they line up is one wave, which gives the frequency. Page 8 explains it.</li>'
-   '<li><b>Low and high notes:</b> there are five sampling speeds. It starts at the fastest and steps down until the note fits.</li>'
+   '<li><b>Low and high notes:</b> there are five sampling speeds. It starts at the fastest and steps down until the note fits. A new note must be read twice in a row before it is shown.</li>'
    '<li><b>Steady beat:</b> each beat is timed from when the last one was due, so small delays never add up.</li></ul>'
  + '<div class="two"><div><h2>Files</h2><table class="n">' + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in [
     ('src/main.cpp', 'Recording, knob, metronome, layout'), ('src/pitch.h', 'Pitch and note math'),
@@ -264,7 +266,7 @@ PAGES.append(('Software: finding the frequency by autocorrelation',
  '<div class="wide">' + draw.wave() + '</div><ul>' + ''.join(f'<li><b>{a}</b> {b}</li>' for a, b in [
     ('Slide.', 'Take 512 samples of the recording and compare them with the samples a little later: 8 later, then 9, and so on up to 78.'),
     ('Score.', 'Multiply the two sets sample by sample and add up the results. Where they rise and fall together, the total is large; where one rises as the other falls, it is negative. Dividing by the loudness makes a perfect match 100% for loud and soft notes alike.'),
-    ('Take the first strong peak.', 'The sound also matches after 2 waves, 3 waves and so on, so picking the highest peak could land an octave or more too low. The program takes the first peak that reaches 87% of the best one. If the best is under 80%, there is no clear note.'),
+    ('Take the first strong peak.', 'The sound also matches after 2 waves, 3 waves and so on, so picking the highest peak could land an octave or more too low. The program takes the first peak that reaches 87% of the best one (93% if the best is nearly perfect). If the best is under 80%, there is no clear note. If it is 80 to 90%, it is checked at the next slower speed first.'),
     ('Measure between samples.', 'One wave is rarely a whole number of samples. A parabola through the peak and its two neighbors finds the true top. Here, 27 samples alone would read 888 Hz, 17 cents sharp. The parabola gives 27.26 samples: 880.1 Hz.'),
     ('Five sampling speeds.', 'One wave has to be 8 to 78 samples long to be found, so low notes need slower sampling.')])
  + '</ul><p class="lab">The code is <code>detectPitch()</code> in <code>src/pitch.h</code>.</p>'))

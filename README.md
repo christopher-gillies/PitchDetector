@@ -4,19 +4,23 @@ A tuner for guitar and piano, and a metronome, on an Arduino [Uno](datasheets/ar
 
 ![Example screens: in tune, flat, sharp and metronome](hardware/screen.png)
 
+| The finished breadboard build, reading a piano's lowest A | The metronome, from 40 to 240 beats per minute |
+|---|---|
+| <img src="docs/demo/working-build.jpg" width="380" alt="Working breadboard build beside a piano: Nano, microphone, knob, level shifter, amp, speaker, and the screen showing A0 at +5 cents"> | [<img src="docs/demo/metronome.webp" width="280" alt="The metronome speeding up as the knob is turned">](docs/demo/metronome.mp4)<br>[Watch it with sound](docs/demo/metronome.mp4) |
+
 ## Performance summary
 
 | | Quiet room (40 dB) | People talking (60 dB) | Noisy room (70 dB) | Typical error | 95% of errors under |
 |---|---|---|---|---|---|
-| Guitar, all six strings | 100% | 100% | 86% | 0.4 cents | 1.0 cents |
-| Piano A0 to G♯1 (lowest) | 100% | 100% | 100% | 1.6 cents | 2.3 cents |
-| Piano A1 to C5 (middle) | 100% | 100% | 100% | 0.6 cents | 1.8 cents |
-| Piano C♯5 to C7 (high) | 100% | 100% | 100% | 0.7 cents | 2.6 cents |
+| Guitar, all six strings | 100% | 100% | 50% | 0.3 cents | 0.9 cents |
+| Piano A0 to G♯1 (lowest) | 100% | 100% | 100% | 1.7 cents | 2.3 cents |
+| Piano A1 to C5 (middle) | 100% | 100% | 100% | 0.6 cents | 1.7 cents |
+| Piano C♯5 to C7 (high) | 100% | 100% | 100% | 0.3 cents | 0.9 cents |
 
-The percentages are notes read correctly at normal volume, from about 290 simulated notes each; the errors are for the quiet room. The 14% of guitar notes missed in the noisy room showed nothing rather than a wrong note.
+The percentages are notes read correctly at normal volume, from about 290 simulated notes each; the errors are for the quiet room. The half of the guitar notes missed in the noisy room showed nothing rather than a wrong note; played twice as loud, 96% are read.
 
 - **Recording of a real piano** (A0 to A1): all 44 readings inside a note are right, on average about 5 cents from the true pitch. These lowest notes read a little sharp because real strings' overtones are sharp.
-- **How loud a note must be:** about 18 dB (8 times) stronger than the noise for guitar, 15 dB for low and middle piano, 9 dB for high piano.
+- **How loud a note must be:** about 21 dB (11 times) stronger than the noise for guitar, 15 dB for low and middle piano, 12 dB for high piano.
 - **Above C♯7** readings are unreliable.
 
 100 cents = one piano key to the next. The full tuner has not been measured on real hardware yet. [Full report](sim/performance-report.pdf) · [How it was tested](#performance-report-noise-and-volume)
@@ -44,7 +48,7 @@ This compact layout uses two half-size breadboards. The Nano, screen and amp plu
 - **On board 2 the + rail carries 3.3 V.** Never join it to a 5 V rail.
 - **Level shifter input A8 (pin 9) must go to 3.3 V here, not GND.** Its output shares a row with the screen's VCC, so grounding A8 would be a short circuit.
 
-The breadboard drawings are tidied versions, not exact hole positions from the [build photo](hardware/build-photo.jpg), which shows the earlier build without the screen. Resistor stripes are not drawn as a color code.
+The breadboard drawings are tidied versions, not exact hole positions from the [build photo](hardware/build-photo.jpg), which shows the earlier build without the screen. The [photo at the top](docs/demo/working-build.jpg) shows the current one. Resistor stripes are not drawn as a color code.
 
 ## Connections and parts
 
@@ -383,7 +387,7 @@ First, each sample is averaged with the next two. A real piano's low notes are m
 
 1. **Slide.** Take 512 samples of the recording and compare them with the samples a little later: 8 later, then 9, and so on up to 78.
 2. **Score.** At each distance, multiply the two sets sample by sample and add up the results. Where they rise and fall together, the total is large and positive; where one rises as the other falls, it is negative. Dividing by the loudness of both sets makes a perfect match 100% for loud and soft notes alike.
-3. **Take the first strong peak.** The sound also matches after 2 waves, 3 waves and so on. Picking the highest peak could therefore land an octave or more too low. The program takes the first peak that reaches 87% of the best one. If the best is under 80%, there is no clear note and it shows nothing.
+3. **Take the first strong peak.** The sound also matches after 2 waves, 3 waves and so on. Picking the highest peak could therefore land an octave or more too low. The program takes the first peak that reaches 87% of the best one (93% if the best is a nearly perfect match). If the best is under 80%, there is no clear note and it shows nothing. If it is 80 to 90%, it could be a strong overtone of a lower note, so the program checks it at the next slower rate first. A new note must also be read twice in a row before it is shown, because room noise can look like a note for a moment.
 4. **Measure between samples.** One wave is rarely a whole number of samples. A parabola through the peak and its two neighbors finds the true top. In the example, 27 samples alone would read 888 Hz, 17 cents sharp. The parabola gives 27.26 samples, which is 880.1 Hz.
 5. **Divide.** Frequency = samples per second ÷ samples in one wave.
 
@@ -421,14 +425,18 @@ Install [PlatformIO](https://platformio.org/install/cli) once, for example with 
 
 ```sh
 pio run -e nano                 # build only (use -e uno for an Uno)
-pio run -e nano -t upload       # build and upload over USB
-pio device monitor              # watch the readings; Ctrl+C to stop
+ls /dev/serial/by-id/           # find the Nano's port (Linux)
+PORT=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0
+pio run -e nano -t upload --upload-port $PORT      # build and upload over USB
+pio device monitor --port $PORT                    # watch the readings; Ctrl+C to stop
 pio run -e hello -t upload      # a small program that tries out the screen on an Uno
 ```
 
+The `PORT` above is what a Nano with a CH340 USB chip, common on clones, is called. If yours is listed under another name, use that. This name stays the same, while `/dev/ttyUSB0` can be a different device after replugging. On a Mac or Windows, or with no other USB serial device plugged in, you can leave out `--upload-port $PORT` and `--port $PORT`: PlatformIO finds the Nano.
+
 - The fully soldered board has no USB: see [Programming it with an Uno](#programming-the-soldered-board-with-an-uno).
 - No clicks, or the screen turns white? See [Noisy clock wires](docs/clock-noise.md).
-- Upload fails on a Nano clone? Set `board = nanoatmega328` in `platformio.ini`.
+- Upload fails with "protocol error" or "not in sync"? Another program may be using the port. `fuser -v $PORT` lists it: close it, or stop it if it is a service (`sudo systemctl stop NAME`), then upload again. If nothing is using the port and it is a Nano clone, set `board = nanoatmega328` in `platformio.ini`.
 - "Permission denied" on Linux? Run `sudo usermod -aG dialout $USER`, then log out and back in.
 
 ## Simulation overview
@@ -457,7 +465,7 @@ Next come low piano notes made to sound like the [real recording](#example-recor
 It then repeats the guitar and piano notes with realistic noise: pink room noise, 60 Hz mains hum, the thump of each pluck or hammer, and other guitar strings ringing along.
 
 - **Three rooms:** quiet (40 dB), people talking (60 dB) and noisy (70 dB), at normal and loud volume. At least 95% must be right, with 95% of errors under 10 cents. For normal volume in the noisy room, only wrong notes count. No room may give more than 2% wrong notes.
-- **Quieter and quieter notes:** from 24 dB above the noise to 6 dB below it. At least 95% must be right down to 18 dB, and at most 5% wrong down to 0 dB, where note and noise are equally strong.
+- **Quieter and quieter notes:** from 24 dB above the noise to 6 dB below it. At least 95% must be right down to 18 dB (80% for guitar at 18 dB), and at most 5% wrong down to 0 dB, where note and noise are equally strong.
 
 The room levels are estimates for a MAX4466 microphone board at its highest gain.
 
@@ -475,7 +483,7 @@ It tests the Uno and Nano builds in six jobs, as many at once as your computer h
 
 ### Performance report: noise and volume
 
-[`sim/performance-report.pdf`](sim/performance-report.pdf) shows how accuracy changes with background noise and note volume. In short, a note must be about 18 dB (8 times) stronger than the noise to be read reliably. Below that, the tuner usually shows nothing instead of a wrong note. Very soft notes are the weak spot.
+[`sim/performance-report.pdf`](sim/performance-report.pdf) shows how accuracy changes with background noise and note volume. In short, a note must be about 21 dB (11 times) stronger than the noise to be read reliably. Below that, the tuner usually shows nothing instead of a wrong note. Very soft notes are the weak spot.
 
 ![Share of notes read correctly, not shown, or wrong, as notes get quieter compared with the noise](sim/performance-volume.svg)
 

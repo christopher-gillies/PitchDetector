@@ -93,7 +93,8 @@ static float listen(bool &quiet) {
   quiet = peak < QUIET_PEAK / 2;
   if (quiet) { tracker.reset(); return 0; }
   if (clipped) return 0;        // too loud for the old gain: take another frame
-  return tracker.update(detectPitch(buffer, rangeRate(tracker.range)));
+  float match, hz = detectPitch(buffer, rangeRate(tracker.range), &match);
+  return tracker.update(hz, match);
 }
 
 // ---- Metronome knob and clock ---------------------------------------------

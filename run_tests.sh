@@ -13,7 +13,7 @@ g++ -O2 -Wall -o build/host_test sim/host_test.cpp -lm
 # Four parts side by side: clean sound, notes like the real recording, three rooms with noise, and notes
 # getting quieter.
 for part in clean real rooms volume; do
-  ( ./build/host_test $part "$@" >build/host-$part.log 2>&1; echo $? >build/host-$part.exit ) &
+  ( code=0; ./build/host_test $part "$@" >build/host-$part.log 2>&1 || code=$?; echo $code >build/host-$part.exit ) &
 done
 wait
 bad=0

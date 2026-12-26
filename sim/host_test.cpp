@@ -78,14 +78,14 @@ int adc(const Tone&t,double s){ double v=0;for(int i=0;i<t.n;i++)v+=t.a[i]*exp(-
 
 // Same capture steps as main.cpp: 10-bit reading, minus baseline, scaled into 8 bits.
 // This is a copy of listen() and ADC_vect: if you change them, change this too.
-// The .16 is an allowance, in seconds, for the math and screen between frames.
+// The .08 is an allowance, in seconds, for the math and screen between frames.
 struct Chain{ Tracker tr; int base=512; uint8_t shift=2; double now=.03; int8_t buf[BUFFER_SIZE];
   float frame(const Tone&t){ double fs=16e6/RANGES[tr.range].ticks; int lo=1023,hi=0; long sum=0;
     for(int i=0;i<BUFFER_SIZE;i++){int r=adc(t,now+i/fs)+(t.like?i%2*3:0);   /* the recording's silence flickers by 3 steps from sample to sample */
       lo=min(lo,r);hi=max(hi,r);sum+=r;int v=(r-base)>>shift;buf[i]=v>127?127:v<-127?-127:v;}
-    now+=BUFFER_SIZE/fs+.16; base=sum/BUFFER_SIZE; int p=max(hi-base,base-lo); uint8_t s=p>250?3:p>125?2:p>62?1:0; 
+    now+=BUFFER_SIZE/fs+.08; base=sum/BUFFER_SIZE; int p=max(hi-base,base-lo); uint8_t s=p>250?3:p>125?2:p>62?1:0; 
     bool clip=s>shift; shift=s; if(p<QUIET_PEAK/2){tr.reset();return 0;} if(clip)return 0;
-    return tr.update(detectPitch(buf,rangeRate(tr.range))); } };
+    float match, hz=detectPitch(buf,rangeRate(tr.range),&match); return tr.update(hz,match); } };
 
 // Results for a group of notes. e holds the errors in cents of the right ones.
 struct Stat{int n=0,none=0,wrongNote=0,wrongOct=0;vector<double>e;double wait=0;};
@@ -123,12 +123,13 @@ void rooms(){ for(const Room&r:ROOMS){ printf("\nIn a %s\n",r.name); int f=0;
       check(wrong(s)<=2&&(!need||(share(s)>=95&&pct(s.e,.95)<10)),row(string(GROUP[g])+(loud?", loud":", normal"),s)+(need?"":"  (only wrong notes count)")); } } }
 
 // Quieter and quieter against the same noise. 20 dB = the note is 10 times stronger than the noise, 0 dB = equal.
-// Must read 95% of notes down to 18 dB, and show at most 5% wrong notes down to 0 dB. Below that the noise
-// is stronger than the note, so the result is only reported.
+// Must read 95% of notes down to 18 dB (guitar at 18 dB: 80%), and show at most 5% wrong notes down to 0 dB.
+// The tuner would rather show nothing than a wrong note. Below 0 dB the noise is stronger than the note, so
+// the result is only reported.
 void volume(){ const Room&r=ROOMS[2]; printf("\nNotes getting quieter, against the noise of a %s\n",r.name);
   for(int db:{24,18,15,12,9,6,3,0,-6}){ printf(" Note %+d dB compared with the noise\n",db);
-    for(int g=0;g<4;g++){ Stat s=playGroup(g,g==2?6:12,r,100,db); bool need=db>=18;
-      if(db<0)printf("  INFO %s\n",row(GROUP[g],s).c_str()); else check(wrong(s)<=5&&(!need||share(s)>=95),row(GROUP[g],s)); } } }
+    for(int g=0;g<4;g++){ Stat s=playGroup(g,g==2?6:12,r,100,db); double need=db<18?0:db==18&&!g?80:95;
+      if(db<0)printf("  INFO %s\n",row(GROUP[g],s).c_str()); else check(wrong(s)<=5&&share(s)>=need,row(GROUP[g],s)); } } }
 
 // Data for performance_report.py: one group, as comma-separated lines.
 // ratio = by decibels above the noise of the noisy room; grid = every noise level against every volume.

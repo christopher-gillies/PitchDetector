@@ -54,7 +54,9 @@ static inline int16_t max3(int16_t loudest, int8_t a, int8_t b, int8_t c) {
 // ---- One frame of audio -> frequency -----------------------------------
 // Removes the average, then returns Hz, or 0 if there is no clear pitch.
 // Not re-entrant: it keeps its score table in static memory.
-static float detectPitch(int8_t *x, float rate) {
+// Built for speed (O2), as the rest of the program is built for small size: 63 ms on the chip, not 210.
+__attribute__((optimize("O2")))
+static float detectPitch(int8_t *x, float rate, float *match = 0) {   // match: how well it fits, 10000 = perfect
   static int16_t score[MAX_TAU + 2];       // match score, -10000..10000
   // Step 1: center the wave on zero, or the constant part would match itself at every lag.
   int32_t sum = 0;
@@ -84,7 +86,10 @@ static float detectPitch(int8_t *x, float rate) {
     int32_t s = 0;                         // 32-bit: 16-bit overflows on loud notes
     const int8_t *a = x, *b = x + t;
 
-    for (uint16_t i = 0; i < WINDOW_SIZE; i++) s += (int16_t)(*a++) * (*b++);
+    #define ADD_ONE s += (int16_t)(*a++) * (*b++);
+    for (uint8_t i = WINDOW_SIZE / 8; i; i--) {   // 8 at a time: less time spent counting
+      ADD_ONE ADD_ONE ADD_ONE ADD_ONE ADD_ONE ADD_ONE ADD_ONE ADD_ONE
+    }
     score[t] = et > 0 ? (int16_t)(10000.0f * s / sqrtf((float)e0 * (float)et)) : 0;
     // Slide the energy window along by one sample instead of adding it all up again.
     if (t <= MAX_TAU) et += (int16_t)x[t + WINDOW_SIZE] * x[t + WINDOW_SIZE] - (int16_t)x[t] * x[t];
@@ -92,7 +97,8 @@ static float detectPitch(int8_t *x, float rate) {
 
   // Step 3: choose the peak. The sound also matches at 2, 3, 4 ... waves, so the tallest peak can be
   // an octave or more too low. Pass 0 finds the tallest height; pass 1 takes the first peak that
-  // reaches 87% of it.
+  // reaches 87% of it. If the match is nearly perfect there is no noise to weaken the true peak, so it takes
+  // 93%: a strong overtone reaches 88% (G1 then reads as D3).
   // Interpolated peak heights matter: at short lags the true peak falls between samples.
   float best = 0;
   for (uint8_t pass = 0; pass < 2; pass++) {
@@ -104,8 +110,9 @@ static float detectPitch(int8_t *x, float rate) {
       float d = 0.5f * ((float)l - r) / curve;
       float h = c - 0.25f * ((float)l - r) * d;
       if (pass == 0) { if (h > best) best = h; }
-      else if (h >= 0.87f * best) return rate / (t + d);   // FIRST strong peak, not the biggest
+      else if (h >= (best > 9800 ? 0.93f : 0.87f) * best) return rate / (t + d);   // FIRST strong peak, not the biggest
     }
+    if (match) *match = best;
     if (best < 8000) return 0;             // under 80% match: not a clear note
   }
   return 0;
@@ -115,15 +122,42 @@ static float detectPitch(int8_t *x, float rate) {
 // Starts fast, steps down until a pitch fits, then stays there.
 // Fast first because a low note in a fast range usually gives no pitch, or one outside lo to hi, and
 // is rejected, while a high note in a slow range could be read an octave or more too low.
+//
+// A low note's overtones can match by 80 to 90% in a range too fast to hold one whole wave of the note
+// itself: E1 then reads as B1, and C2 as C3. So a match under 90% is checked in the next slower range.
+// If that range finds a note, it is the right one. If it finds nothing twice, the first answer stands.
+#define SURE 9000
+// Room noise, or the start of a note, can look like another note for one frame, but hardly ever twice in a
+// row. So a new note must be read twice before it is shown: 0.1 s more for high notes, 0.35 s for the lowest.
 struct Tracker {
   uint8_t range;
-  Tracker() : range(NUM_RANGES - 1) {}
-  void reset() { range = NUM_RANGES - 1; }
+  float doubtful;       // the pitch being checked, 0 = none
+  uint8_t foundIn;      // the range that found it
+  uint8_t tries;        // checks that found nothing
+  float seen;           // a new note, waiting for a second reading
+  float checked;        // the last pitch shown: no need to check it again
+  Tracker() { reset(); }
+  void reset() { range = NUM_RANGES - 1; doubtful = checked = seen = 0; }
+  static bool same(float a, float b) { return fabsf(a - b) < 0.03f * b; }   // within half a semitone
   // Feed the result of one frame. Returns the pitch if trusted, else 0 (try again).
-  float update(float f) {
-    if (f > RANGES[range].hi && range < NUM_RANGES - 1) { range++; return 0; }
-    if (f >= RANGES[range].lo && f <= RANGES[range].hi) return f;
-    range = range ? range - 1 : NUM_RANGES - 1;
+  float update(float f, float match = 10000) {
+    bool fits = f >= RANGES[range].lo && f <= RANGES[range].hi;
+    if (fits && match < SURE && !same(f, checked) && !same(f, seen) && range && f * 12 <= rangeRate(range - 1)) {
+      if (!doubtful) { doubtful = f; foundIn = range; }
+      range--; tries = 0;        // (12 samples to a wave is enough for the slower range to measure it)
+      return 0;
+    }
+    if (doubtful && !f && ++tries < 2) return 0;   // the start of a note can be unclear: check once more
+    if (doubtful && !fits) { f = doubtful; range = foundIn; fits = true; }
+    doubtful = 0;
+    if (fits) {
+      if (!same(f, checked) && !same(f, seen)) { seen = f; return 0; }
+      return checked = f;
+    }
+    seen = 0;
+    if (!range) checked = 0;    // searched every range and found nothing: the old note is over
+    if (f > RANGES[range].hi && range < NUM_RANGES - 1) range++;
+    else range = range ? range - 1 : NUM_RANGES - 1;
     return 0;
   }
 };

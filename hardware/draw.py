@@ -301,7 +301,7 @@ def example():  # returns the samples, the score at each lag, and the chosen pea
     for t in range(8,79):
         l,c,r=sc[t-1],sc[t],sc[t+1]
         if c>l and c>=r: d=.5*(l-r)/(l-2*c+r); pk.append((t+d,c-.25*(l-r)*d))
-    return x,sc,[p for p in pk if p[1]>=.87*max(h for _,h in pk)]
+    return x,sc,[p for p in pk if p[1]>=.93*max(h for _,h in pk)]
 def wave():
     x,sc,pk=example(); INK,INK2,AX,A,B='#191919','#666','#d9d9d9','#257de0','#f47230'
     line=lambda p,c,w=2,dash='': f'<path d="M'+' L'.join(f'{a:.1f},{b:.1f}' for a,b in p)+f'" fill="none" stroke="{c}" stroke-width="{w}" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="{dash}"/>'
@@ -314,7 +314,7 @@ def wave():
     s+=T(30,312,'2. Score every distance, and take the first strong peak',17,w='700',c=INK)
     f=lambda t:80+(t-7)*10.6; g=lambda v:440-v*90; best=max(h for _,h in pk)
     for v in(-1,0,1): s+=line([(80,g(v)),(846,g(v))],AX,1)+T(72,g(v)+4,f'{v*100}%'.replace('-','−'),12,'end',c=INK2)
-    s+=line([(80,g(.87*best)),(846,g(.87*best))],INK2,1.5,'6 4')+T(846,g(.87*best)+17,'87% of the best match',12,'end',c=INK2)
+    s+=line([(80,g(.93*best)),(846,g(.93*best))],INK2,1.5,'6 4')+T(846,g(.93*best)+17,'93% of the best match',12,'end',c=INK2)
     s+=line([(f(t),g(v)) for t,v in sc.items()],A)
     for i,(t,h) in enumerate(pk): s+=C(f(t),g(h),6 if i==0 else 5,A if i==0 else '#fff','#fff' if i==0 else A,2)
     (t1,h1),(t2,_)=pk[:2]
