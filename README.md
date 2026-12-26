@@ -4,9 +4,9 @@ A tuner for guitar and piano, and a metronome, on an Arduino [Uno](datasheets/ar
 
 ![Example screens: in tune, flat, sharp and metronome](hardware/screen.png)
 
-| The finished breadboard build, reading a piano's lowest A | The metronome, from 40 to 240 beats per minute |
-|---|---|
-| <img src="docs/demo/working-build.jpg" width="380" alt="Working breadboard build beside a piano: Nano, microphone, knob, level shifter, amp, speaker, and the screen showing A0 at +5 cents"> | [<img src="docs/demo/metronome.webp" width="280" alt="The metronome speeding up as the knob is turned">](docs/demo/metronome.mp4)<br>[Watch it with sound](docs/demo/metronome.mp4) |
+| The finished breadboard build, reading a piano's lowest A | The tuner naming a piano's low notes | The metronome, from 40 to 240 beats per minute |
+|---|---|---|
+| <img src="docs/demo/working-build.jpg" width="300" alt="Working breadboard build beside a piano: Nano, microphone, knob, level shifter, amp, speaker, and the screen showing A0 at +5 cents"> | [<img src="docs/demo/tuner.webp" width="225" alt="The screen changing from note to note as low piano keys are played">](docs/demo/tuner.mp4)<br>[Watch it with sound](docs/demo/tuner.mp4) | [<img src="docs/demo/metronome.webp" width="225" alt="The metronome speeding up as the knob is turned">](docs/demo/metronome.mp4)<br>[Watch it with sound](docs/demo/metronome.mp4) |
 
 ## Performance summary
 
