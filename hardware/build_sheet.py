@@ -136,6 +136,7 @@ PAGES.append(('Tuner and metronome: build sheet',
     ('R3', '100 Ω (brown black brown, or brown black black black)'),
     ('C1, C2', '0.22 µF, cylindrical'),
     ('C3, C4, C5', '0.1 µF, orange, marked 104'),
+    ('C6, C7', '100 pF, orange, marked <b>101</b>, not 104'),
     ('Multimeter', 'For the checks on page 5'),
     ('USB cable', 'One that carries data, not only power')], 'n') + '</div></div><h2>Step 2. Load the code on the bare Nano</h2>'
  + table(('Do this', ''), [
@@ -165,7 +166,9 @@ PAGES.append(('Step 4. Board 2: level shifter',
  '<div class="side big"><div class="pic">' + picture((644, 160, 1156, 898), range(11, 23)) + '</div><div><h2>Parts</h2>' + table(('Part', 'Holes', 'Note'), [
     ('74LVC245', 'Rows 6–15, e and f', '<b>Notch at the top.</b> Pin 1 (by the notch) in e6'),
     ('R3', 'd2 to g2', '100 Ω, across the gap'),
-    ('C5', 'g6, g7', '0.1 µF (104), either way round')], 'n') + '<h2>Wires</h2>' + wires(11, 22)
+    ('C5', 'g6, g7', '0.1 µF (104), either way round'),
+    ('C6', 'g20, g24', '100 pF (<b>101</b>, not 104), either way round. Short legs, touching nothing in rows 21–23'),
+    ('C7', 'b7, b11', '100 pF (<b>101</b>, not 104), either way round. Short legs, touching nothing in rows 8–10')], 'n') + '<h2>Wires</h2>' + wires(11, 22)
  + note('<b>This board’s + rail is 3.3 V, not 5 V.</b> Never join it to board 1’s + rails. It would damage the screen.')
  + note('<b>Wire 13 goes to +, its neighbors go to −.</b> Chip input A8 (a14) shares its output row with the screen’s power pin, so grounding it would make a short circuit.')
  + '</div></div>'))
@@ -217,8 +220,9 @@ PAGES.append(('Step 7. Screen, speaker and first run',
  + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in [
     ('Dark screen', 'Wires 21 and 25, R3'),
     ('Lit but blank or white', 'Wires 27 to 30, then 11, 12, 14, 19 and 20'),
+    ('Turns white after a while, mostly in the metronome', 'C7 (must be marked 101), then wires 24, 27 and 30'),
     ('Tuner never reacts', 'Mic amp pin order, wires 5, 6 and 7, R1 and R2'),
-    ('No clicks', 'Wires 22, 26, 31, 32 and 33, and the terminal screws'),
+    ('No clicks', 'C6 (must be marked 101), wires 22, 26, 31, 32 and 33, the solder on the amp’s pins, and the terminal screws'),
     ('Knob works backwards', 'Swap wires 8 and 9')]) + '</table>'))
 
 FLOW = lambda *steps: '<div class="flow">' + '<b>→</b>'.join(f'<span>{s}</span>' for s in steps) + '</div>'

@@ -2,6 +2,7 @@ Comment,Designator,Footprint,LCSC Part #
 220nF,"C1,C2",C_0805_2012Metric,C5378
 100nF,"C3,C5",C_0805_2012Metric,C49678
 22uF,"C4,C6,C7,C8,C9",C_0805_2012Metric,C45783
+100pF,"C21,C22",C_0805_2012Metric,C1790
 Nano D-row 1x15 F / Nano A-row 1x15 F,"J1,J2",PinSocket_1x15_P2.54mm_Vertical,C22373901
 Screen 1x16 F,J3,PinSocket_1x16_P2.54mm_Vertical,C22373902
 Amp 1x7 F,J4,PinSocket_1x07_P2.54mm_Vertical,C22373893

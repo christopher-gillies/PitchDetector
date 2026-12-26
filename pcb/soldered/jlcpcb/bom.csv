@@ -4,6 +4,7 @@ Comment,Designator,Footprint,LCSC Part #
 22uF,"C4,C6,C7,C8,C9,C16,C18",C_0805_2012Metric,C45783
 22pF,"C11,C12",C_0805_2012Metric,C1804
 1uF,"C15,C19",C_0805_2012Metric,C28323
+100pF,"C21,C22",C_0805_2012Metric,C1790
 Screen 1x16 F,J3,PinSocket_1x16_P2.54mm_Vertical,C22373902
 Speaker (JST PH),J7,JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical,C131337
 Battery 3xAA 4.5V,J8,"TerminalBlock_Phoenix_MKDS-1,5-2_1x02_P5.00mm_Horizontal",C474881

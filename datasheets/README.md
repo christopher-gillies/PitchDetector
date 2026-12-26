@@ -27,7 +27,7 @@ The makers' own documents for the parts in this project, downloaded on December 
 | [RK09K1130A8G (Alps)](rk09k-knob.pdf) | 10 kΩ knob; partly in Chinese | RV1 | [source](https://www.lcsc.com/datasheet/C470294.pdf) |
 | [K2-1102SP-C4SC-04 (HRO)](k2-1102sp-button.pdf) | Guitar/piano button | SW1 | [source](https://www.lcsc.com/datasheet/C127509.pdf) |
 | [JS202011AQN (C&K)](js202011aqn-switch.pdf) | Battery switch | SW2 | [source](https://www.lcsc.com/datasheet/C221662.pdf) |
-| [CL21 series (Samsung)](samsung-capacitors.pdf) | 22 pF, 220 nF, 1 µF and 22 µF capacitors | C1, C2, C4, C6 to C9, C11, C12, C15, C16, C18, C19 | [source](https://www.lcsc.com/datasheet/C1804.pdf) |
+| [CL21 series (Samsung)](samsung-capacitors.pdf) | 22 pF, 100 pF, 220 nF, 1 µF and 22 µF capacitors | C1, C2, C4, C6 to C9, C11, C12, C15, C16, C18, C19, C21, C22 | [source](https://www.lcsc.com/datasheet/C1804.pdf) |
 | [CC0805KRX7R9BB104 (Yageo)](yageo-capacitors.pdf) | 100 nF capacitors | C3, C5, C10, C13, C14, C17, C20 | [source](https://www.lcsc.com/datasheet/C49678.pdf) |
 | [0805W8F series (Uniroyal)](uniroyal-resistors.pdf) | All resistors except 100 kΩ | R1 to R4, R6 to R12, R14 | [source](https://www.lcsc.com/datasheet/C17408.pdf) |
 | [RC0805FR-07100KL (Yageo)](yageo-resistors.pdf) | 100 kΩ resistors | R5, R13 | [source](https://www.lcsc.com/datasheet/C96346.pdf) |

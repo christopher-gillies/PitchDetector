@@ -66,11 +66,15 @@ The breadboard drawings are tidied versions, not exact hole positions from the [
 | C1, C2 (filter, cylindrical) | 0.22 µF |
 | C3, C4 (power smoothing, orange, marked `104`) | 0.1 µF |
 | C5 (next to the 74LVC245) | 0.1 µF |
+| C6 (speaker amp BCLK to GND, right at the amp) | 100 pF, marked `101` |
+| C7 (screen clock to GND, right at the 74LVC245: pin 2 to pin 6) | 100 pF, marked `101` |
 | R3 (screen backlight) | 100 Ω |
 | U2 (level shifter) | [SN74LVC245A](datasheets/sn74lvc245a.pdf), DIP-20 |
 | Knob (potentiometer) | 10 kΩ is ideal; 1 kΩ to 100 kΩ works |
 | Speaker | 4 to 8 Ω |
 | TFT screen | KMR-1.8 SPI, [ST7735](datasheets/st7735r.pdf), 128x160 |
+
+**Don't leave out C6 and C7.** Without C6 the metronome was silent; without C7 the screen went white after a while. Keep their legs short, and don't use a `104` (0.1 µF), which would swamp the clocks. The full story is in [Noisy clock wires](docs/clock-noise.md).
 
 Together R1, R2, C1 and C2 cut off at about 420 Hz (-3 dB). Higher notes are quieter but still detected.
 
@@ -146,6 +150,7 @@ Prices per tuner in US dollars, looked up on December 21, 2026:
 - **Guitar or piano** is a push button instead of a wire.
 - **R1 and R2 are 680 Ω**, the nearest standard value to the 650 Ω measured on the breadboard. The clean, real-piano and noisy-room tests pass with them.
 - **R6 and C4** keep noise on the 5 V line out of the microphone.
+- **C21 and C22** (100 pF) are the breadboard's C6 and C7: they keep the amp's and the screen's clocks clean. The boards' short tracks may not need them; they are there for safety.
 - **Soldered board only:** the bare ATmega328P chip with a 16 MHz crystal replaces the Nano. The microphone and speaker amplifiers are the same chips as on the modules. The microphone's gain is fixed at 68; the module can be set from 25 to 125. To change it, change R14 (gain = 1 + 100 kΩ ÷ R14).
 
 Both run the same program as the breadboard.
@@ -200,6 +205,7 @@ The files are in [`pcb/plugin/jlcpcb/`](pcb/plugin/jlcpcb) and [`pcb/soldered/jl
 | C1, C2 | [220nF](datasheets/samsung-capacitors.pdf) | C5378 |
 | C3, C5 | [100nF](datasheets/yageo-capacitors.pdf) | C49678 |
 | C4, C6, C7, C8, C9 | [22uF](datasheets/samsung-capacitors.pdf) | C45783 |
+| C21, C22 | [100pF](datasheets/samsung-capacitors.pdf) | C1790 |
 | J1, J2 | [Nano D-row 1x15 F / Nano A-row 1x15 F](datasheets/hc-pm254-sockets.pdf) | C22373901 |
 | J3 | [Screen 1x16 F](datasheets/hc-pm254-sockets.pdf) | C22373902 |
 | J4 | [Amp 1x7 F](datasheets/hc-pm254-sockets.pdf) | C22373893 |
@@ -229,6 +235,7 @@ The files are in [`pcb/plugin/jlcpcb/`](pcb/plugin/jlcpcb) and [`pcb/soldered/jl
 | C4, C6, C7, C8, C9, C16, C18 | [22uF](datasheets/samsung-capacitors.pdf) | C45783 |
 | C11, C12 | [22pF](datasheets/samsung-capacitors.pdf) | C1804 |
 | C15, C19 | [1uF](datasheets/samsung-capacitors.pdf) | C28323 |
+| C21, C22 | [100pF](datasheets/samsung-capacitors.pdf) | C1790 |
 | J3 | [Screen 1x16 F](datasheets/hc-pm254-sockets.pdf) | C22373902 |
 | J7 | [Speaker (JST PH)](datasheets/jst-ph.pdf) | C131337 |
 | J8 | [Battery 3xAA 4.5V](datasheets/kf301-terminal.pdf) | C474881 |
@@ -420,6 +427,7 @@ pio run -e hello -t upload      # a small program that tries out the screen on a
 ```
 
 - The fully soldered board has no USB: see [Programming it with an Uno](#programming-the-soldered-board-with-an-uno).
+- No clicks, or the screen turns white? See [Noisy clock wires](docs/clock-noise.md).
 - Upload fails on a Nano clone? Set `board = nanoatmega328` in `platformio.ini`.
 - "Permission denied" on Linux? Run `sudo usermod -aG dialout $USER`, then log out and back in.
 

@@ -101,6 +101,9 @@ def pot():     # legs in column g, rows 22 to 24
     a,b=H('j',22);u,v=H('R+',22); s+=W([(a,b),(u,v)],RED)
     a,b=H('j',24);u,v=H('R-',24); s+=W([(a,b),(u,v)],BLK)
     return s+tag(x-8,y+50,'Knob 10 kΩ')
+def pf(p,q):   # C6, C7: small capacitor standing between a clock wire and GND
+    m=((p[0]+q[0])/2,(p[1]+q[1])/2); an=math.degrees(math.atan2(q[1]-p[1],q[0]-p[0]))-90
+    return L([p,q],'#777',2.5)+C(*p,3.5,'#555')+C(*q,3.5,'#555')+f'<ellipse cx="{m[0]}" cy="{m[1]}" rx="7.5" ry="14" transform="rotate({an} {m[0]} {m[1]})" fill="#e0672f" stroke="#8f3a12" stroke-width="1.5"/>'
 AMP=['LRC','BCLK','DIN','GAIN','SD','GND','VIN']
 AMPSIG=[('LRC','4',LIM),('BCLK','3',SLT),('DIN','5',GRY)]
 def amp(x,y,side,k=20):   # pins at x going down; board extends to side -1 (left) or 1 (right); returns pins
@@ -137,8 +140,8 @@ def screen(Q,r0,gr):    # gr: ground rail rows for LED-, CS, GND
     q=H('j',19); s+=W([q,(BR+168,q[1]),(BR+168,Q['LED+'][1]),Q['LED+']],PNK)
     q=H('j',r0); s+=W([q,(BR+186,q[1]),(BR+186,Q['VCC'][1]),Q['VCC']],ORG)
     return s
-NOTE='The 74LVC245 runs on 3.3 V and turns the 5 V signals into 3.3 V. Screen VCC is 3.3 V, never 5 V. R3 feeds the backlight. C5 is 0.1 µF.'
-NOTE2='The amp takes 5 V and 5 V signals directly. Knob fully left = tuner. If it works backwards, swap its red and black wires.'
+NOTE='The 74LVC245 runs on 3.3 V and turns the 5 V signals into 3.3 V. Screen VCC is 3.3 V, never 5 V. R3 feeds the backlight. C5 is 0.1 µF (104).'
+NOTE2='The amp takes 5 V and 5 V signals directly. C6 and C7 (100 pF, marked 101) keep the clock wires clean. Knob fully left = tuner. If it works backwards, swap its red and black wires.'
 def uno():
     place(150)
     ux,uy=BR+350,BY+345; UW,UH=300,430
@@ -167,11 +170,13 @@ def uno():
     s+=chip(1)+screen(Q,1,(8,9,10))
     for k,((n,p,c),h) in enumerate(zip(SIG,'dcba')):
         q=H(h,2+k); t=BY-62-12*k; x=BR+230+18*k; s+=W([q,(q[0]+11,q[1]-11),(q[0]+11,t),(x,t),(x,lp[p][1]),lp[p]],c)
+    s+=pf(H('c',2),H('d',6))+tag(col['c']-2,BY+7.7*P,'C7')
     q=H('i',1); z=rp['3V3']; s+=W([q,(q[0]+11,q[1]-11),(BR+204,q[1]-11),(BR+204,BY+324),(ux+UW+82,BY+324),(ux+UW+82,z[1]),z],ORG)
     g,A=amp(BX+330,BY+732,-1); s+=g
     for k,(n,p,c) in enumerate(AMPSIG): x=BR+134+16*k; s+=W([lp[p],(x,lp[p][1]),(x,A[n][1]),A[n]],c)
     q=H('R-',26); s+=W([q,(BR+190,q[1]),(BR+190,A['GND'][1]),A['GND']],BLK)
     q=H('R+',27); s+=W([q,(BR+206,q[1]),(BR+206,A['VIN'][1]),A['VIN']],RED)
+    x=A['BCLK'][0]+45; s+=pf((x,A['BCLK'][1]),(x,A['GND'][1]))+tag(x+14,A['SD'][1]-6,'C6 100 pF')
     q=H('j',23); z=rp['A1']; s+=W([q,(BR+88,q[1]),(BR+88,yb+52),(ux+UW+70,yb+52),(ux+UW+70,z[1]),z],BRN)
     s+=tag(ux+UW+92,rp['A0'][1]-4,'A0 audio',YEL)
     return svg(ux+UW+190,yb+170,s+legend(35,yb+106)+T(35,yb+132,NOTE,14)+T(35,yb+154,NOTE2,14))
@@ -212,7 +217,7 @@ def nano():     # two half-size boards; the screen and amp plug straight in
     g,_=amp(*H('j',19),1,P); s+=g
     s+=T(150,BY-90,'Board 1',16,w='700')+T(BX+60,BY-90,'Board 2',16,w='700')+tag(BX-52,BY+27.2*P,'+ rail here is 3.3 V, not 5 V',RED)
     h=BY+(N+1)*P+140
-    return svg(BR+440,h,s+legend(35,h-92)+T(35,h-64,'The boards sit side by side (gap drawn wide to show the wires). The screen plugs into column j, rows 1 to 16, so rows 7 to 11 need no wires to the level shifter.',14)+T(35,h-42,'Board 2: the + rail is 3.3 V. Never join it to a 5 V rail. The amp plugs into column j, rows 19 to 25. C5 is 0.1 µF.',14)+T(35,h-20,'Knob fully left = tuner. If it works backwards, swap its red and black wires.',14))
+    return svg(BR+440,h,s+legend(35,h-92)+T(35,h-64,'The boards sit side by side (gap drawn wide to show the wires). The screen plugs into column j, rows 1 to 16, so rows 7 to 11 need no wires to the level shifter.',14)+T(35,h-42,'Board 2: the + rail is 3.3 V. Never join it to a 5 V rail. The amp plugs into column j, rows 19 to 25. C5 is 0.1 µF (104). C6 and C7 are 100 pF (101).',14)+T(35,h-20,'Knob fully left = tuner. If it works backwards, swap its red and black wires.',14))
 def chip2():    # board 2: level shifter in rows 6 to 15, backlight resistor, short links
     x,y=H('e',6); u,v=H('f',15)
     s=R(x-5,y-13,u-x+10,v-y+26,'#1d1d1d','#000',3)+C((x+u)/2,y-10,6,'#555')
@@ -228,6 +233,8 @@ def chip2():    # board 2: level shifter in rows 6 to 15, backlight resistor, sh
     a,z=H('L-',24),H('f',24); s+=W([a,(a[0]+22,a[1]),(a[0]+22,z[1]),z],BLK)
     a,z=H('d',2),H('g',2); s+=flat(a,z,'R3')+tag(col['a']+4,BY+3.7*P,'R3 100 Ω')
     (a,b),(c,e)=H('g',6),H('g',7); s+=f'<ellipse cx="{a}" cy="{(b+e)/2}" rx="7.5" ry="14" fill="#e0672f" stroke="#8f3a12" stroke-width="1.5"/>'
+    s+=pf(H('g',20),H('g',24))+tag(col['f']-6,BY+27.4*P,'C6 100 pF')
+    s+=pf(H('b',7),H('b',11))+tag(col['c']-9,BY+9*P+4,'C7')
     return s+tag(col['g']-15,e+24,'C5')
 # ---------- schematic
 def gnd(x,y): return L([(x,y),(x,y+14)])+''.join(L([(x-k,y+14+i*6),(x+k,y+14+i*6)]) for i,k in enumerate((14,9,4)))
@@ -258,6 +265,9 @@ def sch(nano):
     s+=v33(985,160)+T(985,178,'VCC, DIR, A8' if nano else 'VCC, DIR',11,'middle')+gnd(985,410)+T(1003,426,'GND, OE, A5–7' if nano else 'GND, OE, A5–8',11)
     s+=T(862,435,'3V3',14,'end')+L([(870,430),(900,430)])+v33(900,430)+v33(1065,470)+L([(1065,470),(1065,475),(1090,475)])+T(1098,480,'VCC (3.3 V only)',13)
     s+=v33(985,595)+cz2(985,595,'C5','0.1 µF (104)')+T(985,725,'Next to U2',13,'middle',c='#444')
+    # C7 joins the clock wire to ground, above the Arduino
+    s+=C(890,205,5,'#111')+L([(890,205),(890,68),(850,68),(850,85)])+L([(832,85),(868,85)],w=3)+L([(832,96),(868,96)],w=3)+L([(850,96),(850,106)])+gnd(850,106)
+    s+=T(902,80,'C7',16,w='700')+T(902,99,'100 pF (101)',14)+T(902,117,'Right at U2, cleans up the clock',13,c='#444')
     s+=v5(930,520)+rz(930,520,'','R3  100 Ω')+L([(1020,520),(1090,520)])+T(1098,525,'LED+  (backlight)',14)
     for x,nm in((1125,'LED−'),(1185,'CS'),(1245,'GND')): s+=T(x,550,nm,14,'middle')+gnd(x,560)
     s+=v5(365,530)+L([(365,530),(365,545)])+gnd(365,640)
@@ -276,6 +286,9 @@ def sch(nano):
     s+=T(684,630,'SW1',16,w='700')+T(696,680,'(optional) closed: guitar, open: piano',12,c='#444')
     s+=R(680,820,170,150,'#f4effb','#111',2,2.2)+T(675,812,'U3',16,'end','700')+T(772,890,'MAX98357A',14,'middle','700')+T(772,908,'I2S amp',12,'middle')+v5(765,820)+T(765,838,'VIN',13,'middle')+gnd(765,970)+T(765,962,'GND',13,'middle')
     for yy,b in((855,'LRC'),(895,'BCLK'),(935,'DIN')): s+=T(687,yy+5,b,13)
+    # C6 hangs from the BCLK wire and crosses DIN without joining it
+    s+=C(655,895,5,'#111')+L([(655,895),(655,965)])+L([(637,965),(673,965)],w=3)+L([(637,976),(673,976)],w=3)+L([(655,976),(655,988)])+gnd(655,988)
+    s+=T(627,967,'C6',16,'end','700')+T(627,986,'100 pF (101)',14,'end')+T(627,1006,'Right at U3, cleans up the clock',13,'end',c='#444')
     s+=T(842,868,'+',16,'end','700')+T(842,928,'−',16,'end','700')+L([(850,862),(970,862),(970,880)])+L([(850,922),(970,922),(970,905)])+R(958,878,24,30,'#fff','#111',0,2.2)+f'<path d="M982,878 L1010,856 V930 L982,908 Z" fill="#fff" stroke="#111" stroke-width="2.2"/>'+T(1025,888,'LS1',16,w='700')+T(1025,907,'Speaker, 4–8 Ω',14)
     return svg(1330,1030,s)
 # ---------- autocorrelation, worked example: the same math as detectPitch() in src/pitch.h, on a made-up note
