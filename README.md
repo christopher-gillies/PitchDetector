@@ -41,6 +41,10 @@ The percentages are notes read correctly at normal volume, from about 290 simula
 
 ![Arduino Nano breadboard layout](hardware/nano-breadboard.png)
 
+**Option: a guitar/piano button.** The same layout plus a 4-leg 6 × 6 mm push button in f18, i18, f20 and i20 of board 1, a wire from i11 (`D2`) to j18, and a wire from j20 to the right − rail. Each press changes between piano and guitar. The program is the same.
+
+![Arduino Nano breadboard layout with a guitar/piano button](hardware/nano-breadboard-button.png)
+
 **Printable step-by-step build sheet:** [`hardware/build-sheet.pdf`](hardware/build-sheet.pdf). Eight pages with a box to tick for every part, wire and check; the last two cover the software. `python3 hardware/build_sheet.py` regenerates it.
 
 This compact layout uses two half-size breadboards. The Nano, screen and amp plug straight in, and only the speaker hangs on wires. Five of the screen's pins share rows with the level shifter, so they need no jumpers.

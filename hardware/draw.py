@@ -1,4 +1,4 @@
-# Regenerates the four SVG drawings: python3 draw.py
+# Regenerates the SVG drawings: python3 draw.py
 # PNGs: rsvg-convert -z 2 uno-schematic.svg -o uno-schematic.png (and so on)
 # If the R or C values change, update their labels and the '420 Hz' caption (0.374 / (2 pi R C)) here.
 import math
@@ -101,6 +101,14 @@ def pot():     # legs in column g, rows 22 to 24
     a,b=H('j',22);u,v=H('R+',22); s+=W([(a,b),(u,v)],RED)
     a,b=H('j',24);u,v=H('R-',24); s+=W([(a,b),(u,v)],BLK)
     return s+tag(x-8,y+50,'Knob 10 kΩ')
+def button():  # 6 x 6 mm push button, legs f and i in rows 18 and 20: pressing it joins the two rows
+    (x,y),(u,v)=H('f',18),H('i',20)
+    s=''.join(L([H('f',r_),H('i',r_)],'#999',4) for r_ in(18,20))
+    s+=R(x+8,y-9,u-x-16,v-y+18,'#333','#111',4)+C((x+u)/2,(y+v)/2,14,'#d6409f','#7d1f5b')
+    for r_ in(18,20):
+        for c in 'fi': s+=C(*H(c,r_),4,'#ddd','#555')
+    q,z=H('i',11),H('j',18); s+=W([q,(q[0]+11,q[1]+11),(q[0]+11,z[1]-11),z],PNK)
+    return s+W([H('j',20),H('R-',20)],BLK)+tag(x-2,y-19,'Button')
 def pf(p,q):   # C6, C7: small capacitor standing between a clock wire and GND
     m=((p[0]+q[0])/2,(p[1]+q[1])/2); an=math.degrees(math.atan2(q[1]-p[1],q[0]-p[0]))-90
     return L([p,q],'#777',2.5)+C(*p,3.5,'#555')+C(*q,3.5,'#555')+f'<ellipse cx="{m[0]}" cy="{m[1]}" rx="7.5" ry="14" transform="rotate({an} {m[0]} {m[1]})" fill="#e0672f" stroke="#8f3a12" stroke-width="1.5"/>'
@@ -180,25 +188,28 @@ def uno():
     q=H('j',23); z=rp['A1']; s+=W([q,(BR+88,q[1]),(BR+88,yb+52),(ux+UW+70,yb+52),(ux+UW+70,z[1]),z],BRN)
     s+=tag(ux+UW+92,rp['A0'][1]-4,'A0 audio',YEL)
     return svg(ux+UW+190,yb+170,s+legend(35,yb+106)+T(35,yb+132,NOTE,14)+T(35,yb+154,NOTE2,14))
-def legend(x,y):
+def legend(x,y,extra=()):
     s=''
-    for n,c in(('5 V',RED),('3.3 V',ORG),('Ground',BLK),('Audio',YEL),('A0 / DC',PUR),('SDA',GRN),('SCL',BLU),('RESET',CYN),('Backlight',PNK),('LRC',LIM),('BCLK',SLT),('DIN',GRY),('Knob',BRN)): s+=L([(x,y),(x+26,y)],c,5)+T(x+34,y+5,n,14); x+=60+len(n)*8.5
+    for n,c in(('5 V',RED),('3.3 V',ORG),('Ground',BLK),('Audio',YEL),('A0 / DC',PUR),('SDA',GRN),('SCL',BLU),('RESET',CYN),('Backlight',PNK),('LRC',LIM),('BCLK',SLT),('DIN',GRY),('Knob',BRN))+extra:
+        if extra and n=='Backlight': continue   # no such wire here, and the button wire is the same pink
+        s+=L([(x,y),(x+26,y)],c,5)+T(x+34,y+5,n,14); x+=60+len(n)*8.5
     return s
-def nano():     # two half-size boards; the screen and amp plug straight in
+def nano(btn=False):     # two half-size boards; the screen and amp plug straight in. btn: with the guitar/piano button
     place(150)
-    s=T(35,42,'Arduino Nano: compact layout on two half-size breadboards',24,w='700')+board()+mic()
+    s=T(35,42,'Arduino Nano: compact layout '+('with a guitar/piano button' if btn else 'on two half-size breadboards'),24,w='700')+board()+mic()
     x0,y0=H('d',1);x1,y1=H('h',15)
     s+=R(x0-11,y0-14,x1-x0+22,y1-y0+28,'#0f6f9a','#084a68',5)+R((x0+x1)/2-24,y0-30,48,42,'#c8c8c8','#777',3)+T((x0+x1)/2,y0-4,'USB',12,'middle','700')
     s+=R((x0+x1)/2-20,y0+120,40,40,'#222',r=3)+T((x0+x1)/2,y0+90,'NANO',15,'middle','700','#fff')
     lf=['D13','3V3','REF','A0','A1','A2','A3','A4','A5','A6','A7','5V','RST','GND','VIN'];rt=['D12','D11','D10','D9','D8','D7','D6','D5','D4','D3','D2','GND','RST','RX0','TX1']
     for i in range(15):
         a=H('d',i+1);b=H('h',i+1)
-        s+=C(*a,4.5,'#e0b040')+C(*b,4.5,'#e0b040')+T(a[0]+8,a[1]+4,lf[i],10,c='#fff',w='700' if lf[i] in('D13','3V3','A0','A1','5V','GND') else '400')+T(b[0]-8,b[1]+4,rt[i],10,'end',c='#fff',w='700' if rt[i] in('D11','D9','D8','D5','D4','D3','GND') else '400')
+        s+=C(*a,4.5,'#e0b040')+C(*b,4.5,'#e0b040')+T(a[0]+8,a[1]+4,lf[i],10,c='#fff',w='700' if lf[i] in('D13','3V3','A0','A1','5V','GND') else '400')+T(b[0]-8,b[1]+4,rt[i],10,'end',c='#fff',w='700' if rt[i] in('D11','D9','D8','D5','D4','D3','GND')+(('D2',) if btn else ()) else '400')
     s+=front(False)
     a,b=H('b',16),H('b',4);m=a[0]+P/2; s+=W([a,(m,a[1]-14),(m,b[1]+14),b],YEL)
     for h,l,c in(('a',12,RED),('a',14,BLK)):
         q,z=H(h,l),H('L+' if c==RED else 'L-',l); s+=W([q,(col['a']-34,q[1]),(col['a']-34,z[1]),z],c)
     s+=W([H('j',12),H('R-',12)],BLK)
+    if btn: s+=button()
     s+=W([H('L+',2),(col['L+'],BY-32),(col['R+'],BY-32),H('R+',3)],RED)
     q,z=H('c',5),H('f',23); s+=W([q,(q[0]+11,q[1]+11),(q[0]+11,z[1]),z],BRN)
     # wires that leave board 1
@@ -216,8 +227,9 @@ def nano():     # two half-size boards; the screen and amp plug straight in
     g,_=tft(*H('j',1),P); s+=g
     g,_=amp(*H('j',19),1,P); s+=g
     s+=T(150,BY-90,'Board 1',16,w='700')+T(BX+60,BY-90,'Board 2',16,w='700')+tag(BX-52,BY+27.2*P,'+ rail here is 3.3 V, not 5 V',RED)
-    h=BY+(N+1)*P+140
-    return svg(BR+440,h,s+legend(35,h-92)+T(35,h-64,'The boards sit side by side (gap drawn wide to show the wires). The screen plugs into column j, rows 1 to 16, so rows 7 to 11 need no wires to the level shifter.',14)+T(35,h-42,'Board 2: the + rail is 3.3 V. Never join it to a 5 V rail. The amp plugs into column j, rows 19 to 25. C5 is 0.1 µF (104). C6 and C7 are 100 pF (101).',14)+T(35,h-20,'Knob fully left = tuner. If it works backwards, swap its red and black wires.',14))
+    h=BY+(N+1)*P+140+22*btn
+    if btn: s+=T(35,h-20,'Button: a 4-leg 6 x 6 mm push button in f18, i18, f20 and i20. Wires: i11 (D2) to j18, and j20 to the right − rail. Each press changes between piano and guitar.',14); h-=22
+    return svg(BR+440,h+22*btn,s+legend(35,h-92,(('Button',PNK),) if btn else ())+T(35,h-64,'The boards sit side by side (gap drawn wide to show the wires). The screen plugs into column j, rows 1 to 16, so rows 7 to 11 need no wires to the level shifter.',14)+T(35,h-42,'Board 2: the + rail is 3.3 V. Never join it to a 5 V rail. The amp plugs into column j, rows 19 to 25. C5 is 0.1 µF (104). C6 and C7 are 100 pF (101).',14)+T(35,h-20,'Knob fully left = tuner. If it works backwards, swap its red and black wires.',14))
 def chip2():    # board 2: level shifter in rows 6 to 15, backlight resistor, short links
     x,y=H('e',6); u,v=H('f',15)
     s=R(x-5,y-13,u-x+10,v-y+26,'#1d1d1d','#000',3)+C((x+u)/2,y-10,6,'#555')
@@ -343,4 +355,4 @@ def flow():     # one pass of loop() in src/main.cpp
 import os
 D=os.path.dirname(os.path.abspath(__file__))
 if __name__=='__main__':
-  for f,x in(('uno-breadboard',uno()),('uno-schematic',sch(0)),('nano-breadboard',nano()),('nano-schematic',sch(1)),('finding-the-wavelength',wave()),('software-flow',flow())): open(os.path.join(D,f+'.svg'),'w').write(x)
+  for f,x in(('uno-breadboard',uno()),('uno-schematic',sch(0)),('nano-breadboard',nano()),('nano-breadboard-button',nano(True)),('nano-schematic',sch(1)),('finding-the-wavelength',wave()),('software-flow',flow())): open(os.path.join(D,f+'.svg'),'w').write(x)

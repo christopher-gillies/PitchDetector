@@ -159,7 +159,7 @@ PAGES.append(('Step 3. Board 1: Nano, microphone and knob',
         'mic OUT must reach R1, and the knob’s middle leg must reach wire 10.') + '</div></div>'
  + note('<b>Rails:</b> any hole on the same rail is fine; it need not be in the exact row drawn. Follow the + and − printed on your board, even if they are swapped compared with the picture. '
         'If a red or blue line has a break halfway down, that rail is in two parts: join them with an extra wire. '
-        '<b>Optional:</b> a wire from i11 (Nano D2) to the right − rail selects guitar mode. Without it, piano mode.')))
+        '<b>Optional:</b> a wire from i11 (Nano D2) to the right − rail selects guitar mode. Without it, piano mode. Or fit a push button: legs in f18, i18, f20 and i20, a wire from i11 to j18, and one from j20 to the right − rail. Each press changes the mode (drawing: nano-breadboard-button.png).')))
 
 PAGES.append(('Step 4. Board 2: level shifter',
  'USB unplugged. Do not fit the screen or the speaker amp yet: the screen covers some of these holes.',
